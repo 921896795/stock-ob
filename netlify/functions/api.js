@@ -1,4 +1,4 @@
-import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNewHighDates, handleNewHighStocks, handleFirstHighDates, handleFirstHighFirstDates, handleFirstHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleHobDates, handleHobStocks, handleZbDates, handleZbStocks, handleLowerShadowDates, handleLowerShadowStocks, handleTwentyCmDates, handleTwentyCmStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakStocks, handleMidTermIndexData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleStockRpsDates, handleStockRpsStocks } from './helpers.js'
+import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNewHighDates, handleNewHighStocks, handleFirstHighDates, handleFirstHighFirstDates, handleFirstHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleHobDates, handleHobStocks, handleZbDates, handleZbStocks, handleLowerShadowDates, handleLowerShadowStocks, handleTwentyCmDates, handleTwentyCmStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakPriceTimes, handleProfitGapBreakStocks, handleMidTermIndexData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleStockRpsDates, handleStockRpsStocks } from './helpers.js'
 
 const TABLES = {
   huicai: 'aads_回踩和新高表',
@@ -55,6 +55,7 @@ export default async (req) => {
   if (tableKey === 'profit-gap-break') {
     try {
       if (action === 'dates') return await handleProfitGapBreakDates()
+      if (action === 'price-times') return await handleProfitGapBreakPriceTimes()
       if (action === 'stocks') return await handleProfitGapBreakStocks(req)
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
     } catch (err) {

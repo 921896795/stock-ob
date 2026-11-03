@@ -710,6 +710,8 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
     const date = req.query.date || ''
     const exchange = req.query.exchange || ''
     const keyword = req.query.keyword || ''
+    const sortField = req.query.sortField || ''
+    const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -719,6 +721,16 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
     if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    // 排序字段白名单，避免 SQL 注入
+    const SECTOR_RPS_SORTABLE = new Set([
+      'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
+      'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
+      'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
+    ])
+    const orderBy = (sortField && sortOrder && SECTOR_RPS_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.index_code ASC`
+      : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC'
 
     const [countRows] = await pool.execute(
       `SELECT COUNT(*) as total FROM \`${SECTOR_RPS_TABLE}\` t ${where}`, params
@@ -734,7 +746,7 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -996,11 +1008,25 @@ app.get('/api/profit-gap-break/dates', async (req, res) => {
   }
 })
 
+app.get('/api/profit-gap-break/price-times', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT DATE_FORMAT(current_price_time, '%H:%i') AS t FROM \`${PROFIT_GAP_BREAK_TABLE}\`
+       WHERE current_price_time IS NOT NULL ORDER BY t DESC`
+    )
+    res.json(rows.map(r => r.t))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 app.get('/api/profit-gap-break/stocks', async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1)
     const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
     const date = req.query.date || ''
+    const year = req.query.year || ''
+    const priceTime = req.query.priceTime || ''
     const keyword = req.query.keyword || ''
     const compareSource = req.query.compareSource || ''
 
@@ -1008,6 +1034,8 @@ app.get('/api/profit-gap-break/stocks', async (req, res) => {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+    if (year) { conditions.push('YEAR(t.trade_date) = ?'); params.push(year) }
+    if (priceTime) { conditions.push("DATE_FORMAT(t.current_price_time, '%H:%i') = ?"); params.push(priceTime) }
     if (keyword) { conditions.push('(t.code LIKE ? OR t.name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (compareSource === PROFIT_GAP_BREAK_COMBINED) {
       conditions.push('t.compare_source IN (?, ?)')

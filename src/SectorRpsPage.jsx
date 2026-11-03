@@ -1,17 +1,9 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, Tag, message } from 'antd'
 
 const fmtNum = (v, digits = 2) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(digits))
 
 const fmtYi = (v) => (v === null || v === undefined || v === '' ? '-' : (Number(v) / 1e8).toFixed(2))
-
-// antd 5 中 sorter: true 不会做本地排序，这里自己排序以保证与「交易日」合并单元格一致
-const cmpValue = (av, bv) => {
-  if (av === null || av === undefined) return bv === null || bv === undefined ? 0 : -1
-  if (bv === null || bv === undefined) return 1
-  if (typeof av === 'number' && typeof bv === 'number') return av - bv
-  return String(av).localeCompare(String(bv))
-}
 
 const EXCHANGE_OPTIONS = [
   { label: '上交所 (SH)', value: 'SH' },
@@ -19,6 +11,12 @@ const EXCHANGE_OPTIONS = [
 ]
 
 const RPS_COLS = [5, 10, 15, 20, 50]
+
+// 列名 -> 后端可排序字段（白名单，后端同样校验）
+const SORTABLE = new Set([
+  'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
+  ...RPS_COLS.flatMap(n => [`rps_${n}d`, `rank_${n}d`]),
+])
 
 export default function SectorRpsPage() {
   const [data, setData] = useState([])
@@ -31,13 +29,6 @@ export default function SectorRpsPage() {
   const [keyword, setKeyword] = useState('')
   const [sortField, setSortField] = useState(null)
   const [sortOrder, setSortOrder] = useState(null)
-
-  // 自己维护排序结果，避免 antd 内部排序后「交易日」rowSpan 仍按原始顺序计算导致列错位
-  const sortedData = useMemo(() => {
-    if (!sortField || !sortOrder) return data
-    const sorted = [...data].sort((a, b) => cmpValue(a[sortField], b[sortField]))
-    return sortOrder === 'descend' ? sorted.reverse() : sorted
-  }, [data, sortField, sortOrder])
 
   const sp = (key) => ({ sorter: true, sortOrder: sortField === key ? sortOrder : null })
 
@@ -55,6 +46,10 @@ export default function SectorRpsPage() {
       if (date) params.set('date', date)
       if (exchange) params.set('exchange', exchange)
       if (keyword) params.set('keyword', keyword)
+      if (sortField && sortOrder && SORTABLE.has(sortField)) {
+        params.set('sortField', sortField)
+        params.set('sortOrder', sortOrder)
+      }
 
       const res = await fetch(`/api/sector-rps/stocks?${params}`)
       const json = await res.json()
@@ -70,7 +65,7 @@ export default function SectorRpsPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, exchange, keyword])
+  }, [date, exchange, keyword, sortField, sortOrder])
 
   useEffect(() => {
     fetchData(1)
@@ -80,11 +75,11 @@ export default function SectorRpsPage() {
     {
       title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 120, ...sp('trade_date'),
       onCell: (record) => {
-        const idx = sortedData.findIndex(r => r.id === record.id)
-        if (idx === 0 || sortedData[idx - 1].trade_date !== record.trade_date) {
+        const idx = data.findIndex(r => r.id === record.id)
+        if (idx === 0 || data[idx - 1].trade_date !== record.trade_date) {
           let rowSpan = 1
-          for (let i = idx + 1; i < sortedData.length; i++) {
-            if (sortedData[i].trade_date === record.trade_date) rowSpan++
+          for (let i = idx + 1; i < data.length; i++) {
+            if (data[i].trade_date === record.trade_date) rowSpan++
             else break
           }
           return { rowSpan, style: { fontWeight: 600, color: '#1677ff', verticalAlign: 'top' } }
@@ -174,7 +169,7 @@ export default function SectorRpsPage() {
 
       <div className="table-wrapper">
         <Table
-          rowKey="id" columns={columns} dataSource={sortedData} loading={loading}
+          rowKey="id" columns={columns} dataSource={data} loading={loading}
           onChange={(_, __, sorter) => {
             setSortField(sorter.order ? sorter.columnKey : null)
             setSortOrder(sorter.order || null)

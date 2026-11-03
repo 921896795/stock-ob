@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Table, Select, Input, message } from 'antd'
 
 const fmtNum = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(2))
@@ -32,13 +32,26 @@ export default function ProfitGapBreakPage() {
   const [loading, setLoading] = useState(false)
   const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
+  const [year, setYear] = useState(undefined)
+  const [priceTimes, setPriceTimes] = useState([])
+  const [priceTime, setPriceTime] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [compareSource, setCompareSource] = useState('信号日比')
+
+  // 从交易日列表推导可选年份（降序）
+  const years = useMemo(() => {
+    const set = new Set(dates.map(d => String(d).slice(0, 4)))
+    return [...set].sort().reverse()
+  }, [dates])
 
   useEffect(() => {
     fetch('/api/profit-gap-break/dates')
       .then(r => r.json())
       .then(setDates)
+      .catch(() => {})
+    fetch('/api/profit-gap-break/price-times')
+      .then(r => r.json())
+      .then(setPriceTimes)
       .catch(() => {})
   }, [])
 
@@ -47,6 +60,8 @@ export default function ProfitGapBreakPage() {
     try {
       const params = new URLSearchParams({ page: p, pageSize: 100 })
       if (date) params.set('date', date)
+      if (year) params.set('year', year)
+      if (priceTime) params.set('priceTime', priceTime)
       if (keyword) params.set('keyword', keyword)
       if (compareSource) params.set('compareSource', compareSource)
 
@@ -64,7 +79,7 @@ export default function ProfitGapBreakPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, keyword, compareSource])
+  }, [date, year, priceTime, keyword, compareSource])
 
   useEffect(() => {
     fetchData(1)
@@ -111,6 +126,18 @@ export default function ProfitGapBreakPage() {
       </div>
 
       <div className="filter-bar">
+        <Select
+          allowClear placeholder="年份" style={{ width: 120 }}
+          value={year} onChange={(v) => setYear(v)}
+          options={years.map(y => ({ label: y, value: y }))}
+          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
+        />
+        <Select
+          allowClear placeholder="现价时间" style={{ width: 140 }}
+          value={priceTime} onChange={(v) => setPriceTime(v)}
+          options={priceTimes.map(t => ({ label: t, value: t }))}
+          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
+        />
         <Select
           allowClear placeholder="交易日" style={{ width: 160 }}
           value={date} onChange={(v) => setDate(v)}

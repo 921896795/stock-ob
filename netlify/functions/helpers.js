@@ -677,6 +677,8 @@ export async function handleSectorRpsStocks(req) {
     const date = url.searchParams.get('date') || ''
     const exchange = url.searchParams.get('exchange') || ''
     const keyword = url.searchParams.get('keyword') || ''
+    const sortField = url.searchParams.get('sortField') || ''
+    const sortOrder = url.searchParams.get('sortOrder') === 'ascend' ? 'ASC' : url.searchParams.get('sortOrder') === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -686,6 +688,16 @@ export async function handleSectorRpsStocks(req) {
     if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    // 排序字段白名单，避免 SQL 注入
+    const SECTOR_RPS_SORTABLE = new Set([
+      'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
+      'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
+      'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
+    ])
+    const orderBy = (sortField && sortOrder && SECTOR_RPS_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.index_code ASC`
+      : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC'
 
     const [countRows] = await queryWithRetry(
       `SELECT COUNT(*) as total FROM \`${SECTOR_RPS_TABLE}\` t ${where}`, params
@@ -701,7 +713,7 @@ export async function handleSectorRpsStocks(req) {
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -913,12 +925,26 @@ export async function handleProfitGapBreakDates() {
   }
 }
 
+export async function handleProfitGapBreakPriceTimes() {
+  try {
+    const [rows] = await queryWithRetry(
+      `SELECT DISTINCT DATE_FORMAT(current_price_time, '%H:%i') AS t FROM \`${PROFIT_GAP_BREAK_TABLE}\`
+       WHERE current_price_time IS NOT NULL ORDER BY t DESC`
+    )
+    return jsonResponse(rows.map(r => r.t))
+  } catch (err) {
+    return jsonResponse({ error: err.message }, 500)
+  }
+}
+
 export async function handleProfitGapBreakStocks(req) {
   try {
     const url = new URL(req.url)
     const page = Math.max(1, parseInt(url.searchParams.get('page')) || 1)
     const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get('pageSize')) || 100))
     const date = url.searchParams.get('date') || ''
+    const year = url.searchParams.get('year') || ''
+    const priceTime = url.searchParams.get('priceTime') || ''
     const keyword = url.searchParams.get('keyword') || ''
     const compareSource = url.searchParams.get('compareSource') || ''
 
@@ -926,6 +952,8 @@ export async function handleProfitGapBreakStocks(req) {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+    if (year) { conditions.push('YEAR(t.trade_date) = ?'); params.push(year) }
+    if (priceTime) { conditions.push("DATE_FORMAT(t.current_price_time, '%H:%i') = ?"); params.push(priceTime) }
     if (keyword) { conditions.push('(t.code LIKE ? OR t.name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (compareSource === PROFIT_GAP_BREAK_COMBINED) {
       conditions.push('t.compare_source IN (?, ?)')
