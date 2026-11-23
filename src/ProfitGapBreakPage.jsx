@@ -32,11 +32,11 @@ export default function ProfitGapBreakPage() {
   const [loading, setLoading] = useState(false)
   const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
-  const [year, setYear] = useState(undefined)
+  const [year, setYear] = useState('2026')
   const [priceTimes, setPriceTimes] = useState([])
   const [priceTime, setPriceTime] = useState(undefined)
   const [keyword, setKeyword] = useState('')
-  const [compareSource, setCompareSource] = useState('信号日比')
+  const [compareSource, setCompareSource] = useState('信号日比+历史比')
 
   // 从交易日列表推导可选年份（降序）
   const years = useMemo(() => {
@@ -106,21 +106,6 @@ export default function ProfitGapBreakPage() {
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">模型规则：</div>
-        <ol>
-          <li><code>信号日比</code>：盘中突破信号日最高价（最高价突破、最低价回落）</li>
-          <li><code>历史比</code>：当日最高价创历史新高（突破前期高点）</li>
-        </ol>
-        <div className="rule-title">运行时间：</div>
-        <ol>
-          <li>从 10:30 开盘后开始，覆盖 <code>10:30 / 12:05 / 13:30 / 14:40</code> 四个时间点</li>
-          <li>收盘后全量调度每天 <code>17:15</code> 触发</li>
-        </ol>
-        <div className="rule-title">数据库表：</div>
-        <div><code>ads_sig_net_profit_gap_break_daily</code></div>
-      </div>
-
       <div className="page-header">
         <p>共 {total.toLocaleString()} 条记录</p>
       </div>
@@ -158,6 +143,7 @@ export default function ProfitGapBreakPage() {
       <div className="table-wrapper">
         <div className="table-title">信号明细（按现价时间倒序）</div>
         <Table
+          sticky
           rowKey="id" columns={columns} dataSource={data} loading={loading}
           pagination={{
             current: page, pageSize: 100, total,
@@ -167,6 +153,21 @@ export default function ProfitGapBreakPage() {
           }}
           scroll={{ x: 1500 }} size="middle"
         />
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">模型规则：</div>
+        <ol>
+          <li><code>信号日比</code>：盘中突破信号日最高价（最高价突破、最低价回落）</li>
+          <li><code>历史比</code>：当日最高价创历史新高（突破前期高点）</li>
+        </ol>
+        <div className="rule-title">运行时间：</div>
+        <ol>
+          <li>从 10:30 开盘后开始，覆盖 <code>10:30 / 12:05 / 13:30 / 14:40</code> 四个时间点</li>
+          <li>收盘后全量调度每天 <code>17:15</code> 触发</li>
+        </ol>
+        <div className="rule-title">数据库表：</div>
+        <div><code>ads_sig_net_profit_gap_break_daily</code></div>
       </div>
     </>
   )

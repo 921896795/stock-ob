@@ -90,18 +90,6 @@ export default function ProfitGapPage() {
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">模型规则：</div>
-        <ol>
-          <li>发布公告 <code>预增、预升、预盈、减亏</code> 的公告日期</li>
-          <li>开盘涨幅大于 5%</li>
-        </ol>
-        <div className="rule-title">运行时间：</div>
-        <div>工作日 17:15</div>
-        <div className="rule-title">数据来源：</div>
-        <div><code>ads_sig_net_profit_gap_daily</code></div>
-      </div>
-
       <div className="page-header">
         <p>共 {total.toLocaleString()} 条记录</p>
       </div>
@@ -131,6 +119,7 @@ export default function ProfitGapPage() {
         <div className="table-wrapper detail-panel">
           <div className="table-title">信号明细（按交易日倒序）</div>
           <Table
+            sticky
             rowKey="id" columns={detailColumns} dataSource={data} loading={loading}
             pagination={{
               current: page, pageSize: 100, total,
@@ -141,6 +130,18 @@ export default function ProfitGapPage() {
             scroll={{ x: 1000 }} size="middle"
           />
         </div>
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">模型规则：</div>
+        <ol>
+          <li>发布公告 <code>预增、预升、预盈、减亏</code> 的公告日期</li>
+          <li>开盘涨幅大于 5%</li>
+        </ol>
+        <div className="rule-title">运行时间：</div>
+        <div>工作日 17:15</div>
+        <div className="rule-title">数据来源：</div>
+        <div><code>ads_sig_net_profit_gap_daily</code></div>
       </div>
     </>
   )

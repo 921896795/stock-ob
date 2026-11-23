@@ -96,11 +96,6 @@ export default function OneWordBoardPage() {
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">数据库表：</div>
-        <div><code>dwd_mkt_one_word_board_d</code></div>
-      </div>
-
       <div className="page-header">
         <p>共 {total.toLocaleString()} 条记录</p>
       </div>
@@ -126,6 +121,7 @@ export default function OneWordBoardPage() {
       <div className="table-wrapper">
         <div className="table-title">一字板明细（按交易日倒序）</div>
         <Table
+          sticky
           rowKey="id" columns={columns} dataSource={data} loading={loading}
           pagination={{
             current: page, pageSize: 100, total,
@@ -135,6 +131,11 @@ export default function OneWordBoardPage() {
           }}
           scroll={{ x: 2100 }} size="middle"
         />
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">数据库表：</div>
+        <div><code>dwd_mkt_one_word_board_d</code></div>
       </div>
     </>
   )

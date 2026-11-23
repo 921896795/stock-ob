@@ -129,33 +129,6 @@ export default function YxfzPage() {
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">模型解释：</div>
-        <div>月线反转是一个“底部大概率已确立、刚起步、且已经开始变强”的初选信号，说明个股正从长期下跌转入欧奈尔/温斯坦意义上的第二阶段初期——但它本身不是买点，也不保证成功。</div>
-      </div>
-
-      <div className="rule-box">
-        <div className="rule-title">模型规则：</div>
-        {RULES.map((r) => (
-          <div key={r.name} style={{ marginBottom: 8 }}>
-            <div style={{ fontWeight: 600 }}>{r.name}</div>
-            <div>要求：{r.require}</div>
-            {r.detail && (
-              <>
-                <div>判定细节：</div>
-                {r.detail.map((d) => (
-                  <div key={d} style={{ paddingLeft: 16 }}>{d}</div>
-                ))}
-              </>
-            )}
-          </div>
-        ))}
-        <div className="rule-title">运行时间：</div>
-        <div>每个交易日 <code>18:40</code></div>
-        <div className="rule-title">数据库表：</div>
-        <div><code>ads_mkt_yxfz_signal_d</code></div>
-      </div>
-
       <div className="page-header">
         <p>共 {total.toLocaleString()} 条记录</p>
       </div>
@@ -181,6 +154,7 @@ export default function YxfzPage() {
       <div className="table-wrapper">
         <div className="table-title">信号明细（按交易日倒序）</div>
         <Table
+          sticky
           rowKey="id" columns={columns} dataSource={data} loading={loading}
           pagination={{
             current: page, pageSize: 100, total,
@@ -190,6 +164,33 @@ export default function YxfzPage() {
           }}
           scroll={{ x: 1000 }} size="middle"
         />
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">模型解释：</div>
+        <div>月线反转是一个“底部大概率已确立、刚起步、且已经开始变强”的初选信号，说明个股正从长期下跌转入欧奈尔/温斯坦意义上的第二阶段初期——但它本身不是买点，也不保证成功。</div>
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">模型规则：</div>
+        {RULES.map((r) => (
+          <div key={r.name} style={{ marginBottom: 8 }}>
+            <div style={{ fontWeight: 600 }}>{r.name}</div>
+            <div>要求：{r.require}</div>
+            {r.detail && (
+              <>
+                <div>判定细节：</div>
+                {r.detail.map((d) => (
+                  <div key={d} style={{ paddingLeft: 16 }}>{d}</div>
+                ))}
+              </>
+            )}
+          </div>
+        ))}
+        <div className="rule-title">运行时间：</div>
+        <div>每个交易日 <code>18:40</code></div>
+        <div className="rule-title">数据库表：</div>
+        <div><code>ads_mkt_yxfz_signal_d</code></div>
       </div>
     </>
   )

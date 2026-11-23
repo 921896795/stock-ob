@@ -159,6 +159,7 @@ export default function LianbanPage() {
 
       <div className="table-wrapper">
         <Table
+          sticky
           rowKey="id" columns={columns} dataSource={data} loading={loading}
           rowClassName={rowClassName}
           pagination={{

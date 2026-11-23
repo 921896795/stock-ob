@@ -95,13 +95,6 @@ export default function WeekendVotePage({ apiPath = '/api/weekend-vote/data' }) 
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">数据来源：</div>
-        <div>「未来5个交易日指数走势」周末投票</div>
-        <div className="rule-title">数据库表：</div>
-        <div><code>ads_mkt_weekend_vote_d</code></div>
-      </div>
-
       <div className="page-header">
         <p>周末投票（共 {filtered.length} 条记录，{dataRange ? `${dataRange.min} ~ ${dataRange.max}` : '无数据'}）</p>
       </div>
@@ -135,10 +128,18 @@ export default function WeekendVotePage({ apiPath = '/api/weekend-vote/data' }) 
 
       <div className="table-wrapper">
         <Table
+          sticky
           rowKey="vote_date" columns={columns} dataSource={filtered} loading={loading}
           pagination={{ pageSize: 100, showSizeChanger: false }}
           scroll={{ x: 760 }} size="middle"
         />
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">数据来源：</div>
+        <div>「未来5个交易日指数走势」周末投票</div>
+        <div className="rule-title">数据库表：</div>
+        <div><code>ads_mkt_weekend_vote_d</code></div>
       </div>
     </>
   )

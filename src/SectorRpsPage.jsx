@@ -26,6 +26,7 @@ export default function SectorRpsPage() {
   const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [exchange, setExchange] = useState(undefined)
+  const [tripleRed, setTripleRed] = useState('1')
   const [keyword, setKeyword] = useState('')
   const [sortField, setSortField] = useState(null)
   const [sortOrder, setSortOrder] = useState(null)
@@ -45,6 +46,7 @@ export default function SectorRpsPage() {
       const params = new URLSearchParams({ page: p, pageSize: 100 })
       if (date) params.set('date', date)
       if (exchange) params.set('exchange', exchange)
+      if (tripleRed) params.set('tripleRed', tripleRed)
       if (keyword) params.set('keyword', keyword)
       if (sortField && sortOrder && SORTABLE.has(sortField)) {
         params.set('sortField', sortField)
@@ -65,7 +67,7 @@ export default function SectorRpsPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, exchange, keyword, sortField, sortOrder])
+  }, [date, exchange, tripleRed, keyword, sortField, sortOrder])
 
   useEffect(() => {
     fetchData(1)
@@ -115,6 +117,55 @@ export default function SectorRpsPage() {
 
   return (
     <>
+      <div className="page-header">
+        <p>共 {total.toLocaleString()} 条记录</p>
+      </div>
+
+      <div className="filter-bar">
+        <Select
+          allowClear placeholder="交易日" style={{ width: 160 }}
+          value={date} onChange={(v) => setDate(v)}
+          options={dates.map(d => ({ label: d, value: d }))}
+          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
+        />
+        <Select
+          allowClear placeholder="交易所" style={{ width: 160 }}
+          value={exchange} onChange={(v) => setExchange(v)}
+          options={EXCHANGE_OPTIONS}
+        />
+        <Select
+          placeholder="三连红" style={{ width: 120 }}
+          value={tripleRed} onChange={(v) => setTripleRed(v ?? '')}
+          options={[
+            { label: '全部', value: '' },
+            { label: '是', value: '1' },
+            { label: '否', value: '0' },
+          ]}
+        />
+        <Input.Search
+          placeholder="搜索指数代码或名称" style={{ width: 240 }}
+          allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
+        />
+      </div>
+
+      <div className="table-wrapper">
+        <Table
+          sticky
+          rowKey="id" columns={columns} dataSource={data} loading={loading}
+          onChange={(_, __, sorter) => {
+            setSortField(sorter.order ? sorter.columnKey : null)
+            setSortOrder(sorter.order || null)
+          }}
+          pagination={{
+            current: page, pageSize: 100, total,
+            showTotal: (t) => `共 ${t.toLocaleString()} 条`,
+            showSizeChanger: false,
+            onChange: (p) => fetchData(p),
+          }}
+          scroll={{ x: 1900 }} size="middle"
+        />
+      </div>
+
       <div className="rule-box">
         <div className="rule-title">模型规则：</div>
         <div className="rule-title">五条周期：</div>
@@ -143,45 +194,6 @@ export default function SectorRpsPage() {
 
         <div className="rule-title">数据库表：</div>
         <div><code>dwd_mkt_index_rps_d</code></div>
-      </div>
-
-      <div className="page-header">
-        <p>共 {total.toLocaleString()} 条记录</p>
-      </div>
-
-      <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
-        <Select
-          allowClear placeholder="交易所" style={{ width: 160 }}
-          value={exchange} onChange={(v) => setExchange(v)}
-          options={EXCHANGE_OPTIONS}
-        />
-        <Input.Search
-          placeholder="搜索指数代码或名称" style={{ width: 240 }}
-          allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
-        />
-      </div>
-
-      <div className="table-wrapper">
-        <Table
-          rowKey="id" columns={columns} dataSource={data} loading={loading}
-          onChange={(_, __, sorter) => {
-            setSortField(sorter.order ? sorter.columnKey : null)
-            setSortOrder(sorter.order || null)
-          }}
-          pagination={{
-            current: page, pageSize: 100, total,
-            showTotal: (t) => `共 ${t.toLocaleString()} 条`,
-            showSizeChanger: false,
-            onChange: (p) => fetchData(p),
-          }}
-          scroll={{ x: 1900 }} size="middle"
-        />
       </div>
     </>
   )

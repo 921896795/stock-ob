@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, message } from 'antd'
 
-export default function TwentyCmPage() {
+const fmtNum = (v, digits = 2) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(digits))
+const renderFlag = (v) => (v
+  ? <span style={{ color: '#cf1322', fontWeight: 600 }}>是</span>
+  : <span style={{ color: '#8c8c8c' }}>否</span>)
+
+export default function ShunguaiPage() {
   const [data, setData] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -11,7 +16,7 @@ export default function TwentyCmPage() {
   const [keyword, setKeyword] = useState('')
 
   useEffect(() => {
-    fetch('/api/20cm/dates')
+    fetch('/api/shunguai/dates')
       .then(r => r.json())
       .then(setDates)
       .catch(() => {})
@@ -24,7 +29,7 @@ export default function TwentyCmPage() {
       if (date) params.set('date', date)
       if (keyword) params.set('keyword', keyword)
 
-      const res = await fetch(`/api/20cm/stocks?${params}`)
+      const res = await fetch(`/api/shunguai/stocks?${params}`)
       const json = await res.json()
 
       if (json.error) throw new Error(json.error)
@@ -46,9 +51,9 @@ export default function TwentyCmPage() {
 
   const columns = [
     {
-      title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 140,
+      title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 120,
       onCell: (record) => {
-        const idx = data.findIndex(r => r.id === record.id)
+        const idx = data.findIndex(r => `${r.trade_date}_${r.stock_code}` === `${record.trade_date}_${record.stock_code}`)
         if (idx === 0 || data[idx - 1].trade_date !== record.trade_date) {
           let rowSpan = 1
           for (let i = idx + 1; i < data.length; i++) {
@@ -60,8 +65,24 @@ export default function TwentyCmPage() {
         return { rowSpan: 0 }
       },
     },
-    { title: '股票代码', dataIndex: 'stock_code', key: 'stock_code', width: 160 },
-    { title: '股票名称', dataIndex: 'stock_name', key: 'stock_name', width: 200 },
+    { title: '股票代码', dataIndex: 'stock_code', key: 'stock_code', width: 120 },
+    {
+      title: '股票名称', dataIndex: 'stock_name', key: 'stock_name', width: 120,
+      render: (v) => v || '-',
+    },
+    { title: '收盘价', dataIndex: 'close_price', key: 'close_price', width: 100, align: 'right', render: fmtNum },
+    {
+      title: '涨跌幅', dataIndex: 'pct_change', key: 'pct_change', width: 100, align: 'right',
+      render: (v) => {
+        if (v === null || v === undefined || v === '') return '-'
+        const n = Number(v)
+        return <span style={{ color: n >= 0 ? '#cf1322' : '#3f8600' }}>{n.toFixed(2)}%</span>
+      },
+    },
+    { title: 'RPS120日', dataIndex: 'rps_120d', key: 'rps_120d', width: 100, align: 'right', render: fmtNum },
+    { title: 'RPS250日', dataIndex: 'rps_250d', key: 'rps_250d', width: 100, align: 'right', render: fmtNum },
+    { title: 'RPS合计', dataIndex: 'rps_sum', key: 'rps_sum', width: 100, align: 'right', render: fmtNum },
+    { title: '信号', dataIndex: 'sxhcg', key: 'sxhcg', width: 80, align: 'center', render: renderFlag },
   ]
 
   return (
@@ -83,29 +104,24 @@ export default function TwentyCmPage() {
         />
       </div>
 
-      <div className="rule-box">
-        <div className="rule-title">模型规则：</div>
-        <ol>
-          <li>昨日 20cm 涨停 <code>昨收 ÷ 前收 − 1</code> ≥ 19.5%</li>
-          <li>今日高开 <code>今开 ÷ 昨收 − 1</code> &gt; 5%</li>
-        </ol>
-        <div className="rule-title">运行时间：</div>
-        <div>工作日 12:00 运行</div>
-        <div className="rule-title">数据来源：</div>
-        <div><code>dwd_sig_20cm_di</code></div>
-      </div>
-
       <div className="table-wrapper">
         <Table
-          rowKey="id" columns={columns} dataSource={data} loading={loading}
+          sticky
+          rowKey={(r) => `${r.trade_date}_${r.stock_code}`}
+          columns={columns} dataSource={data} loading={loading}
           pagination={{
             current: page, pageSize: 100, total,
             showTotal: (t) => `共 ${t.toLocaleString()} 条`,
             showSizeChanger: false,
             onChange: (p) => fetchData(p),
           }}
-          scroll={{ x: 600 }} size="middle"
+          scroll={{ x: 1100 }} size="middle"
         />
+      </div>
+
+      <div className="rule-box">
+        <div className="rule-title">数据库表：</div>
+        <div><code>dwd_mkt_sxhc_d</code></div>
       </div>
     </>
   )

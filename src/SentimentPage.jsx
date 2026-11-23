@@ -308,13 +308,6 @@ export default function SentimentPage({ apiPath = '/api/sentiment/data' }) {
 
   return (
     <>
-      <div className="rule-box">
-        <div className="rule-title">运行时间：</div>
-        <div><code>09:33 / 10:03 / 10:33 / 11:03 / 11:33 / 13:03 / 13:33 / 14:03 / 14:33 / 15:03</code></div>
-        <div className="rule-title">数据库表：</div>
-        <div><code>dws_mkt_sentiment_d</code></div>
-      </div>
-
       <div className="page-header">
         <p>
           共 {rawData.length} 个交易日
@@ -362,6 +355,7 @@ export default function SentimentPage({ apiPath = '/api/sentiment/data' }) {
                 </div>
               )}
               <Table
+                sticky
                 rowKey="key"
                 columns={coloredCols}
                 dataSource={group.rows}
@@ -374,6 +368,13 @@ export default function SentimentPage({ apiPath = '/api/sentiment/data' }) {
           </div>
         )
       })}
+
+      <div className="rule-box">
+        <div className="rule-title">运行时间：</div>
+        <div><code>09:33 / 10:03 / 10:33 / 11:03 / 11:33 / 13:03 / 13:33 / 14:03 / 14:33 / 15:03</code></div>
+        <div className="rule-title">数据库表：</div>
+        <div><code>dws_mkt_sentiment_d</code></div>
+      </div>
     </>
   )
 }

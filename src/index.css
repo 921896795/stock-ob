@@ -312,6 +312,192 @@ body {
   flex-shrink: 0;
 }
 
+/* 板块RPS（图） */
+.sector-rps-chart-wrapper {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.sector-rps-chart-scroll {
+  display: flex;
+  overflow-x: auto;
+}
+
+.sector-rps-chart-column {
+  min-width: 420px;
+  flex-shrink: 0;
+  border-right: 1px solid #f0f0f0;
+  padding: 0 12px;
+}
+
+.sector-rps-chart-column:last-child {
+  border-right: none;
+}
+
+.sector-rps-chart-date {
+  font-weight: 600;
+  font-size: 15px;
+  color: #1677ff;
+  padding: 8px 0 2px;
+  text-align: center;
+}
+
+.sector-rps-chart-sub {
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f0f0f0;
+  margin-bottom: 4px;
+}
+
+.sector-rps-chart-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: #999;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.sector-rps-chart-head .sector-rps-chart-num {
+  background: transparent;
+  height: auto;
+  font-weight: 400;
+}
+
+.sector-rps-chart-head .sector-rps-chart-cell {
+  font-weight: 400;
+}
+
+.sector-rps-chart-head .sector-rps-chart-count {
+  color: #999;
+  font-weight: 400;
+}
+
+.sector-rps-chart-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sector-rps-chart-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0 5px 6px;
+  font-size: 13px;
+  border-bottom: 1px dashed #f5f5f5;
+}
+
+.sector-rps-chart-row:last-child {
+  border-bottom: none;
+}
+
+.sector-rps-chart-row.triple {
+  background: #fff1f0;
+  border-left: 3px solid #ff4d4f;
+  padding-left: 3px;
+}
+
+.sector-rps-chart-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  background: #f5f5f5;
+  color: #666;
+}
+
+.sector-rps-chart-row:nth-child(1) .sector-rps-chart-num { background: #ff4d4f; color: #fff; }
+.sector-rps-chart-row:nth-child(2) .sector-rps-chart-num { background: #ff7a45; color: #fff; }
+.sector-rps-chart-row:nth-child(3) .sector-rps-chart-num { background: #ffa940; color: #fff; }
+
+.sector-rps-chart-name {
+  width: 92px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sector-rps-chart-cells {
+  display: flex;
+  gap: 4px;
+}
+
+.sector-rps-chart-cell {
+  width: 54px;
+  text-align: center;
+  padding: 2px 0;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sector-rps-chart-cell.on {
+  background: #ffccc7;
+  color: #cf1322;
+}
+
+.sector-rps-chart-cell.off {
+  background: #f5f5f5;
+  color: #bfbfbf;
+}
+
+.sector-rps-chart-count {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: 13px;
+  color: #bfbfbf;
+  font-variant-numeric: tabular-nums;
+}
+
+.sector-rps-chart-count.warm {
+  color: #fa8c16;
+}
+
+.sector-rps-chart-count.hot {
+  color: #cf1322;
+}
+
+/* 板块RPS（图）历史回溯 */
+.sector-rps-history {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.sector-rps-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.sector-rps-history-group {
+  margin-bottom: 24px;
+}
+
+.sector-rps-history-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #1677ff;
+  margin-bottom: 8px;
+}
+
+.sector-rps-history-triple > td {
+  background: #fff1f0 !important;
+}
+
 /* 连扳潜伏：最高连板数行标红 */
 .table-wrapper .ant-table-row.row-max-limit > td {
   background: #fff1f0 !important;
