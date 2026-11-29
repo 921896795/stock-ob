@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, InputNumber, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const EXCHANGE_OPTIONS = [
   { label: '沪市 SH', value: 'SH' },
@@ -31,6 +32,7 @@ export default function NearYearHighPage() {
   const [exchange, setExchange] = useState(undefined)
   const [ratio, setRatio] = useState(undefined)
   const [keyword, setKeyword] = useState('')
+  const [boards, setBoards] = useState([])
 
   useEffect(() => {
     fetch('/api/near-year-high/dates')
@@ -47,6 +49,7 @@ export default function NearYearHighPage() {
       if (exchange) params.set('exchange', exchange)
       if (ratio) params.set('ratio', ratio)
       if (keyword) params.set('keyword', keyword)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/near-year-high/stocks?${params}`)
       const json = await res.json()
@@ -62,7 +65,7 @@ export default function NearYearHighPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, exchange, ratio, keyword])
+  }, [date, exchange, ratio, keyword, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -75,12 +78,7 @@ export default function NearYearHighPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日期" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} placeholder="交易日期" />
         <Select
           allowClear placeholder="交易所" style={{ width: 130 }}
           value={exchange} onChange={(v) => setExchange(v)}
@@ -96,6 +94,7 @@ export default function NearYearHighPage() {
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
         />
+        <span>板块：<BoardSelect value={boards} onChange={setBoards} /></span>
       </div>
 
       <div className="table-wrapper">

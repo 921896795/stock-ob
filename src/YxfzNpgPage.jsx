@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Table, Select, Input, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const fmtNum = (v, digits = 2) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(digits))
 
@@ -27,6 +28,7 @@ export default function YxfzNpgPage() {
   const [sourceName, setSourceName] = useState(undefined)
   const [firstOnly, setFirstOnly] = useState(undefined)
   const [keyword, setKeyword] = useState('')
+  const [boards, setBoards] = useState([])
 
   // 从信号日列表推导可选年份（降序）
   const years = useMemo(() => {
@@ -54,6 +56,7 @@ export default function YxfzNpgPage() {
       if (sourceName) params.set('sourceName', sourceName)
       if (firstOnly !== undefined) params.set('isFirstWithinYear', firstOnly ? '1' : '0')
       if (keyword) params.set('keyword', keyword)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/yxfz-npg/stocks?${params}`)
       const json = await res.json()
@@ -69,7 +72,7 @@ export default function YxfzNpgPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, year, sourceName, firstOnly, keyword])
+  }, [date, year, sourceName, firstOnly, keyword, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -115,12 +118,7 @@ export default function YxfzNpgPage() {
           options={years.map(y => ({ label: y, value: y }))}
           showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
         />
-        <Select
-          allowClear placeholder="信号日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} placeholder="信号日" />
         <Select
           allowClear placeholder="来源" style={{ width: 220 }}
           value={sourceName} onChange={(v) => setSourceName(v)}
@@ -135,6 +133,7 @@ export default function YxfzNpgPage() {
           value={firstOnly} onChange={(v) => setFirstOnly(v)}
           options={[{ label: '是', value: true }, { label: '否', value: false }]}
         />
+        <span>板块：<BoardSelect value={boards} onChange={setBoards} /></span>
       </div>
 
       <div className="table-wrapper">
@@ -153,10 +152,8 @@ export default function YxfzNpgPage() {
       </div>
 
       <div className="rule-box">
-        <div className="rule-title">模型说明：</div>
-        <div>在月线反转信号日之后的 120 个交易日窗口内，匹配到首个净利润断层信号，用于观察「月线反转 + 利润断层」的共振关系。唯一键为 <code>(signal_date, stock_code)</code>。</div>
-        <div className="rule-title">新增逻辑（npg_first）：</div>
-        <div>对每条月线反转信号，取其前 20 个交易日内最近的净利润断层信号（断层日严格早于信号日），并套用反向价格条件「信号日收盘 ≥ 断层日收盘」（后复权）。</div>
+        <div className="rule-title">模型说明（npg_first）：</div>
+        <div>对每条月线反转信号，取信号日前后 60 个交易日内最近的净利润断层信号，并套用反向价格条件「信号日收盘 ≥ 断层日收盘」（后复权）。唯一键为 <code>(signal_date, stock_code)</code>。</div>
         <div className="rule-title">运行时间：</div>
         <div>每个交易日 <code>18:40</code></div>
         <div className="rule-title">数据库表：</div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, Tag, message } from 'antd'
+import { DateSelect } from './BoardFilter'
 
 const fmtNum = (v, digits = 2) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(digits))
 
@@ -103,14 +104,22 @@ export default function SectorRpsPage() {
     },
     { title: '成交额(亿)', dataIndex: 'amount', key: 'amount', width: 130, align: 'right', render: fmtYi, ...sp('amount') },
     { title: '收盘价', dataIndex: 'close_price', key: 'close_price', width: 100, align: 'right', render: fmtNum, ...sp('close_price') },
-    ...RPS_COLS.map(n => ([
-      {
-        title: `RPS${n}日`, dataIndex: `rps_${n}d`, key: `rps_${n}d`, width: 100, align: 'right', render: fmtNum, ...sp(`rps_${n}d`),
-      },
-      {
-        title: `排名${n}日`, dataIndex: `rank_${n}d`, key: `rank_${n}d`, width: 100, align: 'right', ...sp(`rank_${n}d`),
-      },
-    ])).flat(),
+    ...RPS_COLS.map((n, i) => {
+      // 每对「RPS值 + 排名」为一组，组间交替底色便于区分周期
+      const bg = i % 2 === 0 ? '#f0f7ff' : '#ffffff'
+      return ([
+        {
+          title: `RPS${n}日`, dataIndex: `rps_${n}d`, key: `rps_${n}d`, width: 100, align: 'right', render: fmtNum, ...sp(`rps_${n}d`),
+          onCell: () => ({ style: { background: bg } }),
+          onHeaderCell: () => ({ style: { background: bg } }),
+        },
+        {
+          title: `排名${n}日`, dataIndex: `rank_${n}d`, key: `rank_${n}d`, width: 100, align: 'right', ...sp(`rank_${n}d`),
+          onCell: () => ({ style: { background: bg } }),
+          onHeaderCell: () => ({ style: { background: bg } }),
+        },
+      ])
+    }).flat(),
     { title: '红K数', dataIndex: 'red_cnt', key: 'red_cnt', width: 90, align: 'right', ...sp('red_cnt') },
     { title: '成交量(亿手)', dataIndex: 'volume', key: 'volume', width: 130, align: 'right', render: fmtYi, ...sp('volume') },
   ]
@@ -122,12 +131,7 @@ export default function SectorRpsPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} />
         <Select
           allowClear placeholder="交易所" style={{ width: 160 }}
           value={exchange} onChange={(v) => setExchange(v)}

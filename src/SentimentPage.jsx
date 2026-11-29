@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+﻿import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { Table, Switch, message } from 'antd'
 
 const GROUPS = [
@@ -83,20 +83,25 @@ function useContainerWidth() {
   return [ref, width]
 }
 
-export function LineChart({ data, series, refLines = [], height = 320, dateKey = 'snap_time' }) {
+export function LineChart({ data, series, refLines = [], markers = [], height = 320, dateKey = 'snap_time', leftMax = null, hoverDate = null, onHoverDate, padLOverride = null, padROverride = null }) {
   const [boxRef, width] = useContainerWidth()
-  const [hoverIdx, setHoverIdx] = useState(null)
+  const [localIdx, setLocalIdx] = useState(null)
 
   const points = useMemo(
     () => [...data].sort((a, b) => (a[dateKey] < b[dateKey] ? -1 : 1)),
     [data, dateKey]
   )
 
+  // 支持外部联动：hoverDate 优先（同一日期在多个图之间联动高亮）
+  const linkedIdx = hoverDate != null ? points.findIndex(p => String(p[dateKey]) === String(hoverDate)) : -1
+  const effHoverIdx = linkedIdx >= 0 ? linkedIdx : localIdx
+
   const leftSeries = series.filter(s => s.axis !== 'right')
   const rightSeries = series.filter(s => s.axis === 'right')
   const hasRight = rightSeries.length > 0
+  const hasLeft = leftSeries.length > 0
 
-  const padL = 56, padR = hasRight ? 52 : 20, padT = 16, padB = 44
+  const padL = padLOverride ?? (hasLeft ? 56 : 20), padR = padROverride ?? (hasRight ? 52 : 20), padT = 16, padB = 44
   const innerW = Math.max(width - padL - padR, 10)
   const innerH = height - padT - padB
 
@@ -111,7 +116,15 @@ export function LineChart({ data, series, refLines = [], height = 320, dateKey =
     return niceScale(lo, hi)
   }
 
-  const leftScale = useMemo(() => makeScale(leftSeries), [points, series])
+  const leftScale = useMemo(() => {
+    const auto = makeScale(leftSeries)
+    if (leftMax == null || !(leftMax > 0)) return auto
+    // 指定左轴上限（如指数总数），并尽量用能整除的步长
+    let step = Number.isInteger(leftMax / 4) ? leftMax / 4 : niceScale(0, leftMax, 4).step
+    if (!(step > 0)) step = 1
+    const max = leftMax % step === 0 ? leftMax : Math.ceil(leftMax / step) * step
+    return { min: 0, max, step }
+  }, [points, series, leftMax])
   const rightScale = useMemo(() => (hasRight ? makeScale(rightSeries) : null), [points, series])
 
   const x = (i) => padL + (points.length <= 1 ? innerW / 2 : (innerW * i) / (points.length - 1))
@@ -151,13 +164,14 @@ export function LineChart({ data, series, refLines = [], height = 320, dateKey =
       const dx = Math.abs(x(i) - px)
       if (dx < best) { best = dx; idx = i }
     }
-    setHoverIdx(idx)
+    setLocalIdx(idx)
+    if (onHoverDate) onHoverDate(points[idx][dateKey])
   }
 
-  const hover = hoverIdx != null ? points[hoverIdx] : null
+  const hover = effHoverIdx != null ? points[effHoverIdx] : null
   const tipW = 196
   const tipX = hover
-    ? Math.min(Math.max(x(hoverIdx) - tipW / 2, padL), padL + innerW - tipW)
+    ? Math.min(Math.max(x(effHoverIdx) - tipW / 2, padL), padL + innerW - tipW)
     : 0
 
   return (
@@ -174,10 +188,10 @@ export function LineChart({ data, series, refLines = [], height = 320, dateKey =
         width={width}
         height={height}
         onMouseMove={handleMove}
-        onMouseLeave={() => setHoverIdx(null)}
+        onMouseLeave={() => { setLocalIdx(null); if (onHoverDate) onHoverDate(null) }}
         style={{ display: 'block', cursor: 'crosshair' }}
       >
-        {yTicks.map((t, i) => (
+        {hasLeft && yTicks.map((t, i) => (
           <g key={'l' + i}>
             <line x1={padL} x2={padL + innerW} y1={yL(t)} y2={yL(t)} stroke={t === 0 ? '#d9d9d9' : '#f0f0f0'} />
             <text x={padL - 8} y={yL(t) + 4} textAnchor="end" fontSize="11" fill="#8c8c8c">{fmtTick(t)}</text>
@@ -194,23 +208,48 @@ export function LineChart({ data, series, refLines = [], height = 320, dateKey =
           ) : null
         )}
         {series.map(s => (
-          <path key={s.key} d={buildPath(s.key)} fill="none" stroke={s.color} strokeWidth="2" />
+          <path key={s.key} d={buildPath(s.key)} fill="none" stroke={s.color}
+            strokeWidth={s.strokeWidth ?? 2} strokeDasharray={s.dash || undefined} />
         ))}
-        {refLines.map((rl, i) => (
-          <g key={'ref' + i}>
-            <line x1={padL} x2={padL + innerW} y1={yL(rl.value)} y2={yL(rl.value)} stroke={rl.color} strokeWidth="1.5" strokeDasharray="6 4" />
-            <text x={padL + innerW - 4} y={yL(rl.value) - 6} textAnchor="end" fontSize="11" fill={rl.color}>{rl.label}</text>
-          </g>
-        ))}
+        {markers.map((m, i) => {
+          const idx = points.findIndex(p => String(p[dateKey]) === String(m.date))
+          if (idx < 0) return null
+          const yy = m.axis === 'right' && rightScale ? yR(m.value) : yL(m.value)
+          const r = m.r ?? 5
+          const fill = m.color ?? '#ff0000'
+          if (m.shape === 'diamond') {
+            const s = r * 0.9
+            return <rect key={'mk' + i} x={x(idx) - s} y={yy - s} width={s * 2} height={s * 2}
+              transform={`rotate(45 ${x(idx)} ${yy})`} fill={fill} stroke="#fff" strokeWidth="1.5" />
+          }
+          if (m.shape === 'triangle') {
+            return <polygon key={'mk' + i}
+              points={`${x(idx)},${yy - r} ${x(idx) - r},${yy + r} ${x(idx) + r},${yy + r}`}
+              fill={fill} stroke="#fff" strokeWidth="1.5" />
+          }
+          return (
+            <circle key={'mk' + i} cx={x(idx)} cy={yy} r={r}
+              fill={fill} stroke="#fff" strokeWidth="1.5" />
+          )
+        })}
+        {refLines.map((rl, i) => {
+          const ry = rl.axis === 'right' && rightScale ? yR(rl.value) : yL(rl.value)
+          return (
+            <g key={'ref' + i}>
+              <line x1={padL} x2={padL + innerW} y1={ry} y2={ry} stroke={rl.color} strokeWidth="1.5" strokeDasharray="6 4" />
+              <text x={padL + innerW - 4} y={ry - 6} textAnchor="end" fontSize="11" fill={rl.color}>{rl.label}</text>
+            </g>
+          )
+        })}
         {hover && (
           <g>
-            <line x1={x(hoverIdx)} x2={x(hoverIdx)} y1={padT} y2={padT + innerH} stroke="#bfbfbf" strokeDasharray="4 4" />
+            <line x1={x(effHoverIdx)} x2={x(effHoverIdx)} y1={padT} y2={padT + innerH} stroke="#bfbfbf" strokeDasharray="4 4" />
             {series.map(s => {
               const v = num(hover[s.key])
               return v == null ? null : (
                 <g key={s.key}>
                   <line x1={padL} x2={padL + innerW} y1={yOf(s, v)} y2={yOf(s, v)} stroke={s.color} strokeWidth="1" strokeDasharray="4 4" opacity="0.7" />
-                  <circle cx={x(hoverIdx)} cy={yOf(s, v)} r="3.5" fill="#fff" stroke={s.color} strokeWidth="2" />
+                  <circle cx={x(effHoverIdx)} cy={yOf(s, v)} r="3.5" fill="#fff" stroke={s.color} strokeWidth="2" />
                 </g>
               )
             })}

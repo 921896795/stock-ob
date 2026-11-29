@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, Tag, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const BOARD_TYPE_OPTIONS = [
   { label: '主板 (main)', value: 'main' },
@@ -16,6 +17,7 @@ export default function LowerShadowPage() {
   const [date, setDate] = useState(undefined)
   const [boardType, setBoardType] = useState(undefined)
   const [keyword, setKeyword] = useState('')
+  const [boards, setBoards] = useState([])
 
   useEffect(() => {
     fetch('/api/lower-shadow/dates')
@@ -31,6 +33,7 @@ export default function LowerShadowPage() {
       if (date) params.set('date', date)
       if (boardType) params.set('boardType', boardType)
       if (keyword) params.set('keyword', keyword)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/lower-shadow/stocks?${params}`)
       const json = await res.json()
@@ -46,7 +49,7 @@ export default function LowerShadowPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, boardType, keyword])
+  }, [date, boardType, keyword, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -98,12 +101,7 @@ export default function LowerShadowPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} />
         <Select
           allowClear placeholder="板块类型" style={{ width: 160 }}
           value={boardType} onChange={(v) => setBoardType(v)}
@@ -113,6 +111,7 @@ export default function LowerShadowPage() {
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
         />
+        <span>板块：<BoardSelect value={boards} onChange={setBoards} /></span>
       </div>
 
       <div className="table-wrapper">

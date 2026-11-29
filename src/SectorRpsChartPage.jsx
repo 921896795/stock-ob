@@ -1,33 +1,46 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { Select, Input, Spin, Empty, message, Button, Table, Tag } from 'antd'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { Select, Input, Spin, Empty, message, Button, Table } from 'antd'
+import RpsTrendChart from './RpsTrendChart'
+import { DateSelect } from './BoardFilter'
 
 const PERIODS = [5, 10, 15, 20]
 const THRESHOLD = 90
 const MAX_ROWS = 100
+
+// 历史走势折线系列与阈值线（与个股RPS同款图）
+const SECTOR_TREND_SERIES = [
+  { key: 'rps_5d', color: '#1677ff', name: 'RPS5' },
+  { key: 'rps_10d', color: '#fa8c16', name: 'RPS10' },
+  { key: 'rps_15d', color: '#52c41a', name: 'RPS15' },
+  { key: 'rps_20d', color: '#722ed1', name: 'RPS20' },
+]
+const RED_LINE = { value: 90, label: '达标线 RPS≥90' }
+
+// 历史视图状态持久化，刷新后恢复
+const HIST_STORAGE_KEY = 'stock_ob_sector_rps_hist'
+function loadHist() {
+  try {
+    const s = JSON.parse(localStorage.getItem(HIST_STORAGE_KEY))
+    if (s && typeof s === 'object') {
+      return { open: !!s.open, keyword: s.keyword || '', start: s.start || '', end: s.end || '' }
+    }
+  } catch {}
+  return { open: false, keyword: '', start: '', end: '' }
+}
+
+// 快捷时间范围按钮
+const RANGE_SHORTCUTS = [
+  { label: '最近1年', years: 1 },
+  { label: '最近2年', years: 2 },
+  { label: '最近3年', years: 3 },
+  { label: '最近5年', years: 5 },
+]
 
 const fmtNum = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(2))
 
 // 四条周期中 RPS >= 90 的条数
 const count90 = (row) =>
   PERIODS.reduce((acc, n) => acc + (Number(row[`rps_${n}d`]) >= THRESHOLD ? 1 : 0), 0)
-
-const historyColumns = [
-  { title: '日期', dataIndex: 'trade_date', width: 110, fixed: 'left',
-    sorter: (a, b) => a.trade_date.localeCompare(b.trade_date) },
-  { title: '5日', dataIndex: 'rps_5d', width: 80, render: fmtNum,
-    sorter: (a, b) => (Number(a.rps_5d) || 0) - (Number(b.rps_5d) || 0) },
-  { title: '10日', dataIndex: 'rps_10d', width: 80, render: fmtNum,
-    sorter: (a, b) => (Number(a.rps_10d) || 0) - (Number(b.rps_10d) || 0) },
-  { title: '15日', dataIndex: 'rps_15d', width: 80, render: fmtNum,
-    sorter: (a, b) => (Number(a.rps_15d) || 0) - (Number(b.rps_15d) || 0) },
-  { title: '20日', dataIndex: 'rps_20d', width: 80, render: fmtNum,
-    sorter: (a, b) => (Number(a.rps_20d) || 0) - (Number(b.rps_20d) || 0) },
-  { title: '≥90', width: 70, render: (_, r) => `${count90(r)}/4`,
-    sorter: (a, b) => count90(a) - count90(b) },
-  { title: '三连红', dataIndex: 'is_triple_red', width: 80,
-    render: (v) => (v ? <Tag color="red">是</Tag> : '否') },
-  { title: '红盘数', dataIndex: 'red_cnt', width: 80 },
-]
 
 export default function SectorRpsChartPage() {
   const [dates, setDates] = useState([])
@@ -38,7 +51,10 @@ export default function SectorRpsChartPage() {
   const [tripleRed, setTripleRed] = useState('1')
   const [keyword, setKeyword] = useState('')
   const [keywordInput, setKeywordInput] = useState('')
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(() => loadHist().open)
+  const [historyKeyword, setHistoryKeyword] = useState(() => loadHist().keyword)
+  const [histStart, setHistStart] = useState(() => loadHist().start)
+  const [histEnd, setHistEnd] = useState(() => loadHist().end)
   const [historyData, setHistoryData] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
 
@@ -54,7 +70,8 @@ export default function SectorRpsChartPage() {
     const params = new URLSearchParams()
     if (date) params.set('date', date)
     else params.set('days', String(days))
-    if (tripleRed) params.set('tripleRed', tripleRed)
+    // 有关键词时不再叠加三连红过滤，避免搜索结果被误清空
+    if (tripleRed && !keyword) params.set('tripleRed', tripleRed)
     if (keyword) params.set('keyword', keyword)
 
     fetch(`/api/sector-rps/chart?${params}`)
@@ -99,16 +116,13 @@ export default function SectorRpsChartPage() {
     return map
   }, [historyData])
 
-  // 查历史：按当前输入的搜索词拉取该指数全部历史数据
-  const openHistory = () => {
-    const kw = keywordInput.trim() || keyword.trim()
-    if (!kw) {
-      message.warning('请先在搜索框输入指数代码或名称，再点「查历史」')
-      return
-    }
+  // 历史回溯拉取（keyword/起止日期变化时自动重查）
+  const fetchHistory = useCallback((kw, start, end) => {
     setHistoryLoading(true)
-    setHistoryOpen(true)
-    fetch(`/api/sector-rps/history?keyword=${encodeURIComponent(kw)}`)
+    const params = new URLSearchParams({ keyword: kw })
+    if (start) params.set('startDate', start)
+    if (end) params.set('endDate', end)
+    fetch(`/api/sector-rps/history?${params}`)
       .then(r => r.json())
       .then(json => {
         if (json.error) throw new Error(json.error)
@@ -119,44 +133,96 @@ export default function SectorRpsChartPage() {
         setHistoryData([])
       })
       .finally(() => setHistoryLoading(false))
+  }, [])
+
+  useEffect(() => {
+    if (!historyOpen || !historyKeyword) return
+    fetchHistory(historyKeyword, histStart, histEnd)
+  }, [historyOpen, historyKeyword, histStart, histEnd, fetchHistory])
+
+  // 持久化历史视图状态
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify({
+        open: historyOpen, keyword: historyKeyword, start: histStart, end: histEnd,
+      }))
+    } catch {}
+  }, [historyOpen, historyKeyword, histStart, histEnd])
+
+  // 计算最近 N 年的起止日期（以最新交易日为终点）
+  const calcRange = useCallback((years) => {
+    if (dates.length === 0) return { start: '', end: '' }
+    const end = dates[0]
+    const cutoff = new Date(Date.now() - years * 365 * 24 * 3600 * 1000)
+    const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`
+    const start = [...dates].reverse().find(d => d >= cutoffStr) || dates[dates.length - 1]
+    return { start, end }
+  }, [dates])
+
+  // 查历史：默认时间范围为最近一年
+  const openHistory = () => {
+    const kw = keywordInput.trim() || keyword.trim()
+    if (!kw) {
+      message.warning('请先在搜索框输入指数代码或名称，再点「查历史」')
+      return
+    }
+    if (!histStart || !histEnd) {
+      const r = calcRange(1)
+      setHistStart(r.start)
+      setHistEnd(r.end)
+    }
+    setHistoryKeyword(kw)
+    setHistoryOpen(true)
+  }
+
+  const applyRange = (years) => {
+    const r = calcRange(years)
+    if (!r.start) return
+    setHistStart(r.start)
+    setHistEnd(r.end)
   }
 
   return (
     <>
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="指定单日（可输入任意历史日期）" style={{ width: 220 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
-        <Select
-          placeholder="范围" style={{ width: 120 }} disabled={!!date}
-          value={days} onChange={(v) => setDays(v)}
-          options={[
-            { label: '近1日', value: 1 },
-            { label: '近5日', value: 5 },
-            { label: '近10日', value: 10 },
-            { label: '近20日', value: 20 },
-            { label: '近60日', value: 60 },
-            { label: '近120日', value: 120 },
-            { label: '近250日', value: 250 },
-          ]}
-        />
-        <Select
-          placeholder="三连红" style={{ width: 120 }}
-          value={tripleRed} onChange={(v) => setTripleRed(v ?? '')}
-          options={[
-            { label: '全部', value: '' },
-            { label: '是', value: '1' },
-            { label: '否', value: '0' },
-          ]}
-        />
+        {!historyOpen && (
+          <>
+            <Select
+              allowClear placeholder="指定单日（可输入任意历史日期）" style={{ width: 220 }}
+              value={date} onChange={(v) => setDate(v)}
+              options={dates.map(d => ({ label: d, value: d }))}
+              showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
+            />
+            <Select
+              placeholder="范围" style={{ width: 120 }} disabled={!!date}
+              value={days} onChange={(v) => setDays(v)}
+              options={[
+                { label: '近1日', value: 1 },
+                { label: '近5日', value: 5 },
+                { label: '近10日', value: 10 },
+                { label: '近20日', value: 20 },
+                { label: '近60日', value: 60 },
+                { label: '近120日', value: 120 },
+                { label: '近250日', value: 250 },
+              ]}
+            />
+            <Select
+              placeholder="三连红" style={{ width: 120 }}
+              value={tripleRed} onChange={(v) => setTripleRed(v ?? '')}
+              options={[
+                { label: '全部', value: '' },
+                { label: '是', value: '1' },
+                { label: '否', value: '0' },
+              ]}
+            />
+          </>
+        )}
         <Input.Search
-          placeholder="搜索指数代码或名称" style={{ width: 240 }}
+          placeholder="搜索指数代码或名称，如：中证白酒 / 1000医药 / 000901.SH"
+          style={{ width: 320 }}
           allowClear value={keywordInput}
           onChange={(e) => setKeywordInput(e.target.value)}
-          onSearch={(v) => setKeyword(v)} enterButton="搜索"
+          onSearch={(v) => { setKeyword(v); setHistoryOpen(false) }} enterButton="搜索"
         />
         <Button type="primary" ghost onClick={openHistory}>查历史</Button>
       </div>
@@ -164,7 +230,20 @@ export default function SectorRpsChartPage() {
       {historyOpen ? (
         <div className="sector-rps-history">
           <div className="sector-rps-history-head">
-            <span>历史回溯：<b>{keywordInput || keyword}</b>（共 {historyData.length} 条）</span>
+            <span>历史回溯：<b>{historyKeyword}</b>（{histStart || '起始'} ~ {histEnd || '最新'}，共 {historyData.length} 条）</span>
+            <span className="sector-rps-range-btns">
+              {RANGE_SHORTCUTS.map(r => (
+                <Button
+                  key={r.years} size="small"
+                  type={dates.length > 0 && histStart === calcRange(r.years).start && histEnd === dates[0] ? 'primary' : 'default'}
+                  onClick={() => applyRange(r.years)}
+                >
+                  {r.label}
+                </Button>
+              ))}
+            </span>
+            <DateSelect placeholder="开始日期" style={{ width: 150 }} value={histStart || undefined} onChange={(v) => setHistStart(v || '')} />
+            <DateSelect placeholder="结束日期" style={{ width: 150 }} value={histEnd || undefined} onChange={(v) => setHistEnd(v || '')} />
             <Button size="small" onClick={() => setHistoryOpen(false)}>返回图表</Button>
           </div>
           {historyLoading ? (
@@ -174,17 +253,11 @@ export default function SectorRpsChartPage() {
           ) : (
             Object.entries(historyGroups).map(([code, g]) => (
               <div key={code} className="sector-rps-history-group">
-                <div className="sector-rps-history-title">
-                  {code} {g.name}（{g.rows.length} 个交易日）
-                </div>
-                <Table
-                  size="small"
-                  rowKey="trade_date"
-                  dataSource={g.rows}
-                  columns={historyColumns}
-                  pagination={{ pageSize: 50, size: 'small', showSizeChanger: false }}
-                  scroll={{ y: 480, x: 800 }}
-                  rowClassName={(row) => (row.is_triple_red ? 'sector-rps-history-triple' : '')}
+                <RpsTrendChart
+                  rows={g.rows}
+                  title={`${code} ${g.name}（${g.rows.length} 个交易日）`}
+                  series={SECTOR_TREND_SERIES}
+                  redLine={RED_LINE}
                 />
               </div>
             ))
@@ -211,8 +284,8 @@ export default function SectorRpsChartPage() {
                     <span className="sector-rps-chart-num"></span>
                     <span className="sector-rps-chart-name">板块</span>
                     <span className="sector-rps-chart-cells">
-                      {PERIODS.map(n => (
-                        <span key={n} className="sector-rps-chart-cell">{n}日</span>
+                      {PERIODS.map((n, pi) => (
+                        <span key={n} className={`sector-rps-chart-cell${pi % 2 === 0 ? ' alt' : ''}`}>{n}日</span>
                       ))}
                     </span>
                     <span className="sector-rps-chart-count">≥90</span>
@@ -230,11 +303,11 @@ export default function SectorRpsChartPage() {
                           <span className="sector-rps-chart-num">{idx + 1}</span>
                           <span className="sector-rps-chart-name">{row.index_name}</span>
                           <span className="sector-rps-chart-cells">
-                            {PERIODS.map(n => {
+                            {PERIODS.map((n, pi) => {
                               const v = row[`rps_${n}d`]
                               const on = Number(v) >= THRESHOLD
                               return (
-                                <span key={n} className={`sector-rps-chart-cell ${on ? 'on' : 'off'}`}>
+                                <span key={n} className={`sector-rps-chart-cell${pi % 2 === 0 ? ' alt' : ''} ${on ? 'on' : 'off'}`}>
                                   {fmtNum(v)}
                                 </span>
                               )
@@ -260,7 +333,7 @@ export default function SectorRpsChartPage() {
           <li>每行展示 <code>5/10/15/20</code> 四条周期的 RPS，<b style={{ color: '#cf1322' }}>红色</b>为 <code>RPS ≥ 90</code>，灰色为未达标</li>
           <li>右侧 <code>n/4</code> 为四条中 ≥ 90 的条数（几就是几）</li>
           <li>浅红底行 = 当日 <code>is_triple_red</code>（三连红）；橙色 <code>n/4</code> 表示 ≥ 3 条达标但非 20 日内首次</li>
-          <li>在搜索框输入指数代码或名称后点「查历史」，可查看该指数<b>全部历史</b>数据（不受日期范围限制）</li>
+          <li>在搜索框输入指数代码或名称后点「查历史」，可查看该指数<b>最近一年</b>的历史走势折线图；可用头部起止日期自行调整时间范围（改动后自动刷新）</li>
         </ol>
 
         <div className="rule-title">模型规则：</div>

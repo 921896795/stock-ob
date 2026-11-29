@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react'
-import { Table, Select, Input, message } from 'antd'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { Table, Input, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const fmtNum = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(2))
 
@@ -21,6 +22,7 @@ export default function PocketPivotIntradayPage() {
   const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [keyword, setKeyword] = useState('')
+  const [boards, setBoards] = useState([])
 
   useEffect(() => {
     fetch('/api/pocket-pivot-intraday/dates')
@@ -35,6 +37,7 @@ export default function PocketPivotIntradayPage() {
       const params = new URLSearchParams({ page: p, pageSize: 100 })
       if (date) params.set('date', date)
       if (keyword) params.set('keyword', keyword)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/pocket-pivot-intraday/stocks?${params}`)
       const json = await res.json()
@@ -50,7 +53,7 @@ export default function PocketPivotIntradayPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, keyword])
+  }, [date, keyword, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -75,12 +78,9 @@ export default function PocketPivotIntradayPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} />
+        <span>板块：</span>
+        <BoardSelect value={boards} onChange={setBoards} />
         <Input.Search
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"

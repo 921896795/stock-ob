@@ -452,6 +452,16 @@ body {
   color: #bfbfbf;
 }
 
+/* 周期分组交替底色：偶数组（如 5日、15日）加浅蓝底，奇数组（10日、20日）保持原色 */
+.sector-rps-chart-cell.alt.off {
+  background: #eef6ff;
+  color: #8cb3d9;
+}
+
+.sector-rps-chart-head .sector-rps-chart-cell.alt {
+  color: #4a7fb5;
+}
+
 .sector-rps-chart-count {
   margin-left: auto;
   font-weight: 700;
@@ -481,6 +491,11 @@ body {
   justify-content: space-between;
   margin-bottom: 12px;
   font-size: 14px;
+}
+
+.sector-rps-range-btns {
+  display: flex;
+  gap: 6px;
 }
 
 .sector-rps-history-group {

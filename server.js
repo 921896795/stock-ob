@@ -36,6 +36,26 @@ function formatDateTime(d) {
   return `${formatDate(d)} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}:${String(dt.getSeconds()).padStart(2,'0')}`
 }
 
+
+// 板块筛选：按代码前缀判定（688/689=科创板，300/301=创业板，其余=主板）
+const BOARD_PREFIXES = {
+  '主板': ['600', '601', '603', '605', '000', '001', '002', '003'],
+  '创业板': ['300', '301'],
+  '科创板': ['688', '689'],
+}
+function buildBoardCondition(boardsParam, col) {
+  const boards = String(boardsParam || '').split(',').map(s => s.trim()).filter(Boolean)
+  const clauses = []
+  const ps = []
+  boards.forEach(b => {
+    const prefixes = BOARD_PREFIXES[b]
+    if (!prefixes) return
+    clauses.push(prefixes.map(() => `${col} LIKE ?`).join(' OR '))
+    prefixes.forEach(p => ps.push(`${p}%`))
+  })
+  return clauses.length ? { sql: '(' + clauses.map(c => `(${c})`).join(' OR ') + ')', params: ps } : null
+}
+
 Object.entries(TABLES).forEach(([key, table]) => {
   const p = `/api/${key}`
 
@@ -314,6 +334,9 @@ app.get('/api/lianban/stocks', async (req, res) => {
     if (isYizi) { conditions.push('t.is_yizi = ?'); params.push(Number(isYizi)) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
     const [countRows] = await pool.execute(
@@ -376,6 +399,9 @@ app.get('/api/lower-shadow/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -443,6 +469,10 @@ app.get('/api/near-year-high/stocks', async (req, res) => {
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (!Number.isNaN(ratio)) { conditions.push('t.close_hhv_ratio >= ?'); params.push(ratio) }
 
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
+
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
     const [countRows] = await pool.execute(
@@ -503,6 +533,10 @@ app.get('/api/shunguai/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
+
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
     const [countRows] = await pool.execute(
@@ -529,6 +563,73 @@ app.get('/api/shunguai/stocks', async (req, res) => {
       rps_120d: row.rps_120d != null ? Number(row.rps_120d) : null,
       rps_250d: row.rps_250d != null ? Number(row.rps_250d) : null,
       rps_sum: row.rps_sum != null ? Number(row.rps_sum) : null,
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// 蓝色钻石 API
+const BLUE_DIAMOND_TABLE = 'dwd_mkt_blue_diamond_d'
+
+app.get('/api/blue-diamond/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT trade_date FROM \`${BLUE_DIAMOND_TABLE}\` ORDER BY trade_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.trade_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/blue-diamond/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const keyword = req.query.keyword || ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${BLUE_DIAMOND_TABLE}\` t ${where}`, params
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.source_type, t.close_price,
+              t.rps_20d, t.rps_50d, t.drawdown_pct, t.turnover_pct,
+              t.cond_0001, t.cond_0002, t.cond_01, t.cond_02, t.cond_03, t.cond_04, t.cond_05,
+              t.pool_report_quarter, t.updated_at
+       FROM \`${BLUE_DIAMOND_TABLE}\` t
+       ${where}
+       ORDER BY t.trade_date DESC, t.stock_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const formatted = data.map(row => ({
+      ...row,
+      trade_date: formatDate(row.trade_date),
+      close_price: row.close_price != null ? Number(row.close_price) : null,
+      rps_20d: row.rps_20d != null ? Number(row.rps_20d) : null,
+      rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
+      drawdown_pct: row.drawdown_pct != null ? Number(row.drawdown_pct) : null,
+      turnover_pct: row.turnover_pct != null ? Number(row.turnover_pct) : null,
+      updated_at: formatDateTime(row.updated_at),
     }))
 
     res.json({ total, page, pageSize, data: formatted })
@@ -564,7 +665,12 @@ app.get('/api/pocket-pivot-intraday/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+
 
     const [countRows] = await pool.execute(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_INTRADAY_TABLE}\` t ${where}`, params
@@ -602,11 +708,14 @@ app.get('/api/pocket-pivot-intraday/stocks', async (req, res) => {
 // 火车 API
 const TRAIN_OBSERVE_TABLE = 'dwd_mkt_train_observe_d'
 const TRAIN_OBSERVE_COLUMNS = `t.id, t.trade_date, t.stock_code, t.stock_name, t.source_type,
-  t.close_price, t.turnover_pct, t.rps_50d, t.rps_120d, t.rps_250d, t.drawdown_120d_pct,
+  t.close_price, t.pct_chg, t.turnover_pct, t.rps_50d, t.rps_120d, t.rps_250d, t.drawdown_120d_pct,
   t.mrgc00_turnover_lt25, t.mrgc001_dd_le50, t.mrgc002_near_high, t.mrgc01, t.mrgc_hc,
   t.mrgc_xg1, t.mrgc_xg2, t.mrgc_xg3, t.mrgc_xg4, t.is_mrgc,
   t.sxhcg1_rps_sum_gt185, t.sxhcg2_trend, t.sxhcg3_pullback, t.sxhcg4_ma_align,
   t.sxhcg5_turnover_lt15, t.sxhcg6_dd_le50, t.is_sxhcg, t.signal_type, t.updated_at`
+
+// 火车明细允许排序的字段白名单
+const TRAIN_OBSERVE_SORTABLE = new Set(['pct_chg'])
 
 function trainObserveHandler(table) {
   return async (req, res) => {
@@ -614,15 +723,63 @@ function trainObserveHandler(table) {
       const page = Math.max(1, parseInt(req.query.page) || 1)
       const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
       const date = req.query.date || ''
+      const dateFrom = req.query.dateFrom || ''
+      const dateTo = req.query.dateTo || ''
       const keyword = req.query.keyword || ''
+      const signalTypes = (req.query.signal_types || '').split(',').map(s => s.trim()).filter(Boolean)
+      const sortField = req.query.sortField || ''
+      const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
 
       const conditions = []
       const params = []
 
       if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+      else {
+        if (dateFrom) { conditions.push('t.trade_date >= ?'); params.push(dateFrom) }
+        if (dateTo) { conditions.push('t.trade_date <= ?'); params.push(dateTo) }
+      }
       if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+      if (signalTypes.length) {
+        conditions.push(`t.signal_type IN (${signalTypes.map(() => '?').join(',')})`)
+        params.push(...signalTypes)
+      }
+
+      const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+      if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
 
       const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+      // 按股票去重汇总：交易日取并集、RPS250 取所有值
+      if (req.query.group === '1') {
+        const [countRows] = await pool.execute(
+          `SELECT COUNT(DISTINCT t.stock_code) as total FROM \`${table}\` t ${where}`, params
+        )
+        const total = countRows[0].total
+        const offset = (page - 1) * pageSize
+        const [rows] = await pool.execute(
+          `SELECT t.stock_code, t.stock_name,
+                  GROUP_CONCAT(DISTINCT t.trade_date ORDER BY t.trade_date SEPARATOR ',') AS trade_dates,
+                  GROUP_CONCAT(t.rps_250d ORDER BY t.trade_date SEPARATOR ',') AS rps250_list,
+                  COUNT(*) AS signal_cnt
+           FROM \`${table}\` t
+           ${where}
+           GROUP BY t.stock_code, t.stock_name
+           ORDER BY signal_cnt DESC, t.stock_code ASC
+           LIMIT ? OFFSET ?`,
+          [...params, String(pageSize), String(offset)]
+        )
+        return res.json({
+          total, page, pageSize,
+          data: rows.map(r => ({
+            stock_code: r.stock_code,
+            stock_name: r.stock_name,
+            trade_dates: r.trade_dates || '',
+            rps250_list: r.rps250_list || '',
+            signal_cnt: Number(r.signal_cnt),
+          })),
+        })
+      }
 
       const [countRows] = await pool.execute(
         `SELECT COUNT(*) as total FROM \`${table}\` t ${where}`, params
@@ -630,11 +787,15 @@ function trainObserveHandler(table) {
       const total = countRows[0].total
 
       const offset = (page - 1) * pageSize
+      const orderBy = (sortField && sortOrder && TRAIN_OBSERVE_SORTABLE.has(sortField))
+        ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.stock_code ASC`
+        : `ORDER BY t.trade_date DESC, t.is_mrgc DESC, t.rps_120d DESC, t.stock_code ASC`
+
       const [data] = await pool.execute(
         `SELECT ${TRAIN_OBSERVE_COLUMNS}
          FROM \`${table}\` t
          ${where}
-         ORDER BY t.trade_date DESC, t.is_mrgc DESC, t.rps_120d DESC, t.stock_code ASC
+         ${orderBy}
          LIMIT ? OFFSET ?`,
         [...params, String(pageSize), String(offset)]
       )
@@ -643,6 +804,7 @@ function trainObserveHandler(table) {
         ...row,
         trade_date: formatDate(row.trade_date),
         close_price: row.close_price != null ? Number(row.close_price) : null,
+        pct_chg: row.pct_chg != null ? Number(row.pct_chg) : null,
         turnover_pct: row.turnover_pct != null ? Number(row.turnover_pct) : null,
         rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
         rps_120d: row.rps_120d != null ? Number(row.rps_120d) : null,
@@ -732,8 +894,19 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
       ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.index_code ASC`
       : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC'
 
+    // 未指定日期时：默认限定最新交易日，避免全表扫描（该表 214 万行）
+    let effWhere = where
+    let effParams = params
+    if (!date) {
+      const [drows] = await pool.execute(`SELECT MAX(trade_date) AS d FROM \`${SECTOR_RPS_TABLE}\``)
+      const latest = formatDate(drows[0].d)
+      const conds = ['t.trade_date = ?', ...conditions]
+      effWhere = 'WHERE ' + conds.join(' AND ')
+      effParams = [latest, ...params]
+    }
+
     const [countRows] = await pool.execute(
-      `SELECT COUNT(*) as total FROM \`${SECTOR_RPS_TABLE}\` t ${where}`, params
+      `SELECT COUNT(*) as total FROM \`${SECTOR_RPS_TABLE}\` t ${effWhere}`, effParams
     )
     const total = countRows[0].total
 
@@ -745,10 +918,10 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
               t.rank_5d, t.rank_10d, t.rank_15d, t.rank_20d, t.rank_50d,
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
-       ${where}
+       ${effWhere}
        ${orderBy}
        LIMIT ? OFFSET ?`,
-      [...params, String(pageSize), String(offset)]
+      [...effParams, String(pageSize), String(offset)]
     )
 
     const formatted = data.map(row => ({
@@ -823,20 +996,34 @@ app.get('/api/sector-rps/chart', async (req, res) => {
   }
 })
 
-// 板块RPS 历史回溯：按指数代码/名称查全部历史数据（不限日期）
+// 板块RPS 历史回溯：按指数代码/名称 + 时间范围（默认最近一年）查历史数据
 app.get('/api/sector-rps/history', async (req, res) => {
   try {
     const keyword = (req.query.keyword || '').trim()
     if (!keyword) return res.json({ data: [] })
+
+    // 时间范围：默认最近一年（以表中最新交易日为终点）
+    let startDate = req.query.startDate || ''
+    let endDate = req.query.endDate || ''
+    if (!startDate || !endDate) {
+      const [mx] = await pool.execute(
+        `SELECT DATE_FORMAT(DATE_SUB(MAX(trade_date), INTERVAL 1 YEAR), '%Y-%m-%d') AS sd,
+                DATE_FORMAT(MAX(trade_date), '%Y-%m-%d') AS ed
+         FROM \`${SECTOR_RPS_TABLE}\``
+      )
+      if (!startDate) startDate = mx[0].sd
+      if (!endDate) endDate = mx[0].ed
+    }
 
     const [data] = await pool.execute(
       `SELECT t.trade_date, t.index_code, t.index_name,
               t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
-       WHERE t.index_code LIKE ? OR t.index_name LIKE ?
+       WHERE (t.index_code LIKE ? OR t.index_name LIKE ?)
+         AND t.trade_date >= ? AND t.trade_date <= ?
        ORDER BY t.index_code ASC, t.trade_date ASC`,
-      [`%${keyword}%`, `%${keyword}%`]
+      [`%${keyword}%`, `%${keyword}%`, startDate, endDate]
     )
 
     const formatted = data.map(row => ({
@@ -1013,6 +1200,9 @@ app.get('/api/profit-gap/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) { conditions.push('(t.code LIKE ? OR t.name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
+    const bc = buildBoardCondition(req.query.boards, 't.code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
     const [countRows] = await pool.execute(
@@ -1091,6 +1281,8 @@ app.get('/api/profit-gap-break/stocks', async (req, res) => {
       conditions.push('t.compare_source IN (?, ?)')
       params.push('信号日比', '历史比')
     } else if (compareSource) { conditions.push('t.compare_source = ?'); params.push(compareSource) }
+    const bc = buildBoardCondition(req.query.boards, 't.code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -1182,6 +1374,59 @@ app.get('/api/midterm-index/data', async (req, res) => {
   }
 })
 
+// RSI 中期指数 API
+const MIDTERM_INDEX_RSI_TABLE = 'dwd_mkt_index_rsi_signal_w'
+
+app.get('/api/midterm-index-rsi/data', async (req, res) => {
+  try {
+    const weeks = Math.max(0, parseInt(req.query.weeks) || 0)
+
+    let where = ''
+    const params = []
+    if (weeks > 0) {
+      where = `WHERE week_date >= (
+        SELECT week_date FROM (
+          SELECT DISTINCT week_date FROM \`${MIDTERM_INDEX_RSI_TABLE}\`
+          ORDER BY week_date DESC LIMIT 1 OFFSET ?
+        ) t
+      )`
+      params.push(String(weeks - 1))
+    }
+
+    const [data] = await pool.execute(
+      `SELECT id, week_date, mkt_week_date, index_code, index_name, close_price,
+              rsi1, rsi2, rsi3, is_golden_cross, is_buy_signal,
+              is_death_cross, is_sell_signal,
+              buy_count, total_count, buy_ratio, source_type, source_name
+       FROM \`${MIDTERM_INDEX_RSI_TABLE}\`
+       ${where}
+       ORDER BY week_date DESC, index_code ASC`,
+      params
+    )
+
+    const formatted = data.map(row => ({
+      ...row,
+      week_date: formatDate(row.week_date),
+      mkt_week_date: formatDate(row.mkt_week_date),
+      close_price: row.close_price != null ? Number(row.close_price) : null,
+      rsi1: row.rsi1 != null ? Number(row.rsi1) : null,
+      rsi2: row.rsi2 != null ? Number(row.rsi2) : null,
+      rsi3: row.rsi3 != null ? Number(row.rsi3) : null,
+      is_golden_cross: Number(row.is_golden_cross) === 1,
+      is_buy_signal: Number(row.is_buy_signal) === 1,
+      is_death_cross: Number(row.is_death_cross) === 1,
+      is_sell_signal: Number(row.is_sell_signal) === 1,
+      buy_count: Number(row.buy_count),
+      total_count: Number(row.total_count),
+      buy_ratio: row.buy_ratio != null ? Number(row.buy_ratio) : null,
+    }))
+
+    res.json({ data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 // 月线反转 API
 const YXFZ_TABLE = 'ads_mkt_yxfz_signal_d'
 
@@ -1214,6 +1459,7 @@ app.get('/api/yxfz/stocks', async (req, res) => {
     const date = req.query.date || ''
     const keyword = req.query.keyword || ''
     const sourceName = req.query.sourceName || ''
+    const recentDays = Math.max(0, parseInt(req.query.recent_days) || 0)
 
     const conditions = []
     const params = []
@@ -1221,6 +1467,11 @@ app.get('/api/yxfz/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (sourceName) { conditions.push('t.source_name = ?'); params.push(sourceName) }
+    if (recentDays > 0) {
+      conditions.push(`t.trade_date >= (SELECT trade_date FROM (SELECT DISTINCT trade_date FROM \`${YXFZ_TABLE}\` ORDER BY trade_date DESC LIMIT ${recentDays - 1}, 1) AS x)`)
+    }
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -1307,6 +1558,8 @@ app.get('/api/yxfz-npg/stocks', async (req, res) => {
       conditions.push('t.is_first_within_year = ?'); params.push(Number(isFirstWithinYear))
     }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -1381,7 +1634,12 @@ app.get('/api/pocket-pivot/stocks', async (req, res) => {
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+
 
     const [countRows] = await pool.execute(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_TABLE}\` t ${where}`, params,
@@ -1456,6 +1714,8 @@ app.get('/api/pocket-npg/stocks', async (req, res) => {
         OR t.stock_name LIKE ?)`)
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -1500,6 +1760,418 @@ app.get('/api/pocket-npg/stocks', async (req, res) => {
   }
 })
 
+// ====== 断层月转后口袋 API（月线反转/净利润断层 + 口袋支点关联）======
+const POCKET_YXFZ_NPG_TABLE = 'ads_mkt_pocket_yxfz_npg_rel_d'
+
+app.get('/api/pocket-yxfz-npg/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT trade_date FROM \`${POCKET_YXFZ_NPG_TABLE}\` ORDER BY trade_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.trade_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/pocket-yxfz-npg/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const keyword = req.query.keyword || ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+    if (keyword) {
+      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
+        OR t.stock_name LIKE ?)`)
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
+
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${POCKET_YXFZ_NPG_TABLE}\` t ${where}`, params,
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name,
+              t.yxfz_signal_date, t.yxfz_offset_td,
+              t.npg_signal_date, t.npg_offset_td, t.updated_at
+       FROM \`${POCKET_YXFZ_NPG_TABLE}\` t
+       ${where}
+       ORDER BY t.trade_date DESC, t.stock_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const formatted = data.map(row => ({
+      ...row,
+      trade_date: formatDate(row.trade_date),
+      yxfz_signal_date: formatDate(row.yxfz_signal_date),
+      npg_signal_date: formatDate(row.npg_signal_date),
+      yxfz_offset_td: row.yxfz_offset_td != null ? Number(row.yxfz_offset_td) : null,
+      npg_offset_td: row.npg_offset_td != null ? Number(row.npg_offset_td) : null,
+      updated_at: formatDateTime(row.updated_at),
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// ====== 板块RPS-ths API（dwd_mkt_sector_rps_d）======
+const SECTOR_RPS_THS_TABLE = 'dwd_mkt_sector_rps_d'
+
+app.get('/api/sector-rps-ths/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT trade_date FROM \`${SECTOR_RPS_THS_TABLE}\` ORDER BY trade_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.trade_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/sector-rps-ths/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const provider = req.query.provider || ''
+    const tripleRed = req.query.tripleRed || ''
+    const keyword = req.query.keyword || ''
+    const sortField = req.query.sortField || ''
+    const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
+    if (provider) { conditions.push('t.provider = ?'); params.push(provider) }
+    if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
+    if (keyword) { conditions.push('(t.sector_code LIKE ? OR t.sector_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    // 排序字段白名单，避免 SQL 注入
+    const SECTOR_RPS_SORTABLE = new Set([
+      'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
+      'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
+      'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
+    ])
+    const orderBy = (sortField && sortOrder && SECTOR_RPS_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.sector_code ASC`
+      : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.sector_code ASC'
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${SECTOR_RPS_THS_TABLE}\` t ${where}`, params,
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.id, t.trade_date, t.sector_code, t.sector_name, t.provider,
+              t.close_price, t.volume, t.amount,
+              t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
+              t.rank_5d, t.rank_10d, t.rank_15d, t.rank_20d, t.rank_50d,
+              t.red_cnt, t.is_triple_red
+       FROM \`${SECTOR_RPS_THS_TABLE}\` t
+       ${where}
+       ${orderBy}
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
+    const formatted = data.map(row => ({
+      ...row,
+      trade_date: formatDate(row.trade_date),
+      close_price: numOrNull(row.close_price),
+      amount: numOrNull(row.amount),
+      volume: numOrNull(row.volume),
+      rps_5d: numOrNull(row.rps_5d),
+      rps_10d: numOrNull(row.rps_10d),
+      rps_15d: numOrNull(row.rps_15d),
+      rps_20d: numOrNull(row.rps_20d),
+      rps_50d: numOrNull(row.rps_50d),
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/sector-rps-ths/chart', async (req, res) => {
+  try {
+    const days = Math.min(250, Math.max(1, parseInt(req.query.days) || 5))
+    const date = req.query.date || ''
+    const provider = req.query.provider || ''
+    const tripleRed = req.query.tripleRed || ''
+    const keyword = req.query.keyword || ''
+
+    let dates = []
+    if (date) {
+      dates = [date]
+    } else {
+      const [rows] = await pool.execute(
+        `SELECT DISTINCT trade_date FROM \`${SECTOR_RPS_THS_TABLE}\` ORDER BY trade_date DESC LIMIT ?`,
+        [String(days)]
+      )
+      dates = rows.map(r => formatDate(r.trade_date))
+    }
+
+    if (dates.length === 0) return res.json({ dates: [], data: [] })
+
+    const conditions = [`t.trade_date IN (${dates.map(() => '?').join(', ')})`]
+    const params = [...dates]
+    if (provider) { conditions.push('t.provider = ?'); params.push(provider) }
+    if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
+    if (keyword) { conditions.push('(t.sector_code LIKE ? OR t.sector_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const [data] = await pool.execute(
+      `SELECT t.trade_date, t.sector_code, t.sector_name, t.provider,
+              t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
+              t.red_cnt, t.is_triple_red
+       FROM \`${SECTOR_RPS_THS_TABLE}\` t
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY t.trade_date DESC, t.provider ASC, t.sector_code ASC`,
+      params
+    )
+
+    const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
+    const formatted = data.map(row => ({
+      ...row,
+      trade_date: formatDate(row.trade_date),
+      rps_5d: numOrNull(row.rps_5d),
+      rps_10d: numOrNull(row.rps_10d),
+      rps_15d: numOrNull(row.rps_15d),
+      rps_20d: numOrNull(row.rps_20d),
+      rps_50d: numOrNull(row.rps_50d),
+      is_triple_red: numOrNull(row.is_triple_red),
+    }))
+
+    res.json({ dates, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/sector-rps-ths/history', async (req, res) => {
+  try {
+    const keyword = (req.query.keyword || '').trim()
+    if (!keyword) return res.json({ data: [] })
+    const provider = req.query.provider || ''
+
+    // 时间范围：默认最近一年（以表中最新交易日为终点）
+    let startDate = req.query.startDate || ''
+    let endDate = req.query.endDate || ''
+    if (!startDate || !endDate) {
+      const [mx] = await pool.execute(
+        `SELECT DATE_FORMAT(DATE_SUB(MAX(trade_date), INTERVAL 1 YEAR), '%Y-%m-%d') AS sd,
+                DATE_FORMAT(MAX(trade_date), '%Y-%m-%d') AS ed
+         FROM \`${SECTOR_RPS_THS_TABLE}\``
+      )
+      if (!startDate) startDate = mx[0].sd
+      if (!endDate) endDate = mx[0].ed
+    }
+
+    const conditions = ['(t.sector_code LIKE ? OR t.sector_name LIKE ?)', 't.trade_date >= ?', 't.trade_date <= ?']
+    const params = [`%${keyword}%`, `%${keyword}%`, startDate, endDate]
+    if (provider) { conditions.push('t.provider = ?'); params.push(provider) }
+
+    const [data] = await pool.execute(
+      `SELECT t.trade_date, t.sector_code, t.sector_name, t.provider,
+              t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
+              t.red_cnt, t.is_triple_red
+       FROM \`${SECTOR_RPS_THS_TABLE}\` t
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY t.provider ASC, t.sector_code ASC, t.trade_date ASC`,
+      params
+    )
+
+    const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
+    const formatted = data.map(row => ({
+      ...row,
+      trade_date: formatDate(row.trade_date),
+      rps_5d: numOrNull(row.rps_5d),
+      rps_10d: numOrNull(row.rps_10d),
+      rps_15d: numOrNull(row.rps_15d),
+      rps_20d: numOrNull(row.rps_20d),
+      rps_50d: numOrNull(row.rps_50d),
+      is_triple_red: numOrNull(row.is_triple_red),
+    }))
+
+    res.json({ data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// ====== 首次三线翻红板块 API ======
+const INDEX_TRIPLE_FIRST_TABLE = 'ads_mkt_index_rps_triple_first_times_d'
+const INDEX_TRIPLE_FIRST_FIELDS = ['first_month_3', 'first_month_6', 'first_year_1', 'first_year_2', 'first_year_3', 'first_year_4', 'first_year_5']
+
+app.get('/api/index-triple-first/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT window_end_date FROM \`${INDEX_TRIPLE_FIRST_TABLE}\` ORDER BY window_end_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.window_end_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/index-triple-first/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const firstType = req.query.firstType || ''
+    const keyword = req.query.keyword || ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.window_end_date = ?'); params.push(date) }
+    if (firstType && INDEX_TRIPLE_FIRST_FIELDS.includes(firstType)) {
+      conditions.push(`t.\`${firstType}\` = 1`)
+    }
+    if (keyword) {
+      conditions.push(`(CONVERT(t.index_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
+        OR t.index_name LIKE ?)`)
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
+
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${INDEX_TRIPLE_FIRST_TABLE}\` t ${where}`, params,
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.id, t.window_end_date, t.index_code, t.index_name, t.exchange,
+              t.first_month_3, t.first_month_6,
+              t.first_year_1, t.first_year_2, t.first_year_3, t.first_year_4, t.first_year_5,
+              t.updated_at
+       FROM \`${INDEX_TRIPLE_FIRST_TABLE}\` t
+       ${where}
+       ORDER BY t.window_end_date DESC, t.index_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const formatted = data.map(row => ({
+      ...row,
+      window_end_date: formatDate(row.window_end_date),
+      first_month_3: row.first_month_3 === 1,
+      first_month_6: row.first_month_6 === 1,
+      first_year_1: row.first_year_1 === 1,
+      first_year_2: row.first_year_2 === 1,
+      first_year_3: row.first_year_3 === 1,
+      first_year_4: row.first_year_4 === 1,
+      first_year_5: row.first_year_5 === 1,
+      updated_at: formatDateTime(row.updated_at),
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// ====== 一线红 API ======
+const ONE_LINE_RED_TABLE = 'ads_mkt_one_line_red_d'
+
+app.get('/api/one-line-red/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT signal_date FROM \`${ONE_LINE_RED_TABLE}\` ORDER BY signal_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.signal_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/one-line-red/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const keyword = req.query.keyword || ''
+    const minPct = parseFloat(req.query.minPct)
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.signal_date = ?'); params.push(date) }
+    if (!Number.isNaN(minPct)) { conditions.push('t.pct_change >= ?'); params.push(minPct) }
+    if (keyword) {
+      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
+        OR t.stock_name LIKE ?)`)
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
+
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${ONE_LINE_RED_TABLE}\` t ${where}`, params,
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.signal_date, t.stock_code, t.stock_name, t.close_price, t.high_price,
+              t.pct_change, t.rps_20d, t.rps_50d, t.rps_120d, t.rps_250d, t.near_high_ratio
+       FROM \`${ONE_LINE_RED_TABLE}\` t
+       ${where}
+       ORDER BY t.signal_date DESC, t.stock_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
+    const formatted = data.map(row => ({
+      ...row,
+      signal_date: formatDate(row.signal_date),
+      close_price: numOrNull(row.close_price),
+      high_price: numOrNull(row.high_price),
+      pct_change: numOrNull(row.pct_change),
+      rps_20d: numOrNull(row.rps_20d),
+      rps_50d: numOrNull(row.rps_50d),
+      rps_120d: numOrNull(row.rps_120d),
+      rps_250d: numOrNull(row.rps_250d),
+      near_high_ratio: numOrNull(row.near_high_ratio),
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 // 一字 API
 const ONE_WORD_BOARD_TABLE = 'dwd_mkt_one_word_board_d'
 
@@ -1528,6 +2200,9 @@ app.get('/api/one-word-board/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
     if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 

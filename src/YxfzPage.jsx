@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Table, Select, Input, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const fmtNum = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(2))
 
@@ -75,6 +76,8 @@ export default function YxfzPage() {
   const [date, setDate] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [sourceName, setSourceName] = useState(undefined)
+  const [boards, setBoards] = useState([])
+  const [recentDays, setRecentDays] = useState(undefined)
 
   useEffect(() => {
     fetch('/api/yxfz/dates')
@@ -94,6 +97,8 @@ export default function YxfzPage() {
       if (date) params.set('date', date)
       if (keyword) params.set('keyword', keyword)
       if (sourceName) params.set('sourceName', sourceName)
+      if (boards.length) params.set('boards', boards.join(','))
+      if (recentDays) params.set('recent_days', recentDays)
 
       const res = await fetch(`/api/yxfz/stocks?${params}`)
       const json = await res.json()
@@ -109,7 +114,7 @@ export default function YxfzPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, keyword, sourceName])
+  }, [date, keyword, sourceName, boards, recentDays])
 
   useEffect(() => {
     fetchData(1)
@@ -134,12 +139,7 @@ export default function YxfzPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} />
         <Select
           allowClear placeholder="来源" style={{ width: 220 }}
           value={sourceName} onChange={(v) => setSourceName(v)}
@@ -148,6 +148,17 @@ export default function YxfzPage() {
         <Input.Search
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
+        />
+        <span>板块：<BoardSelect value={boards} onChange={setBoards} /></span>
+        <Select
+          allowClear placeholder="时间范围（按交易日）" style={{ width: 220 }}
+          value={recentDays} onChange={(v) => setRecentDays(v)}
+          options={[
+            { value: 21, label: '近一个月（21 个交易日）' },
+            { value: 63, label: '近三个月（63 个交易日）' },
+            { value: 126, label: '近半年（126 个交易日）' },
+            { value: 250, label: '近一年（250 个交易日）' },
+          ]}
         />
       </div>
 
@@ -188,7 +199,7 @@ export default function YxfzPage() {
           </div>
         ))}
         <div className="rule-title">运行时间：</div>
-        <div>每个交易日 <code>18:40</code></div>
+        <div>盘中每半小时：<code>9:37 / 10:07 / 10:37 / 11:07 / 11:37 / 13:07 / 13:37 / 14:07 / 14:37</code>，<code>19:00</code> 终版</div>
         <div className="rule-title">数据库表：</div>
         <div><code>ads_mkt_yxfz_signal_d</code></div>
       </div>

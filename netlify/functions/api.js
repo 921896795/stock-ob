@@ -1,4 +1,4 @@
-import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNearYearHighDates, handleNearYearHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleLowerShadowDates, handleLowerShadowStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakPriceTimes, handleProfitGapBreakStocks, handleMidTermIndexData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleYxfzNpgDates, handleYxfzNpgSources, handleYxfzNpgStocks, handlePocketPivotDates, handlePocketPivotStocks, handlePocketPivotIntradayDates, handlePocketPivotIntradayStocks, handlePocketNpgDates, handlePocketNpgStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleSectorRpsChart, handleSectorRpsHistory, handleStockRpsDates, handleStockRpsStocks, handleShunguaiDates, handleShunguaiStocks, handleTrainObserveDates, handleTrainObserveStocks, handleTrainObserveIntradayDates, handleTrainObserveIntradayStocks } from './helpers.js'
+import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNearYearHighDates, handleNearYearHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleLowerShadowDates, handleLowerShadowStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakPriceTimes, handleProfitGapBreakStocks, handleMidTermIndexData, handleMidTermIndexRsiData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleYxfzNpgDates, handleYxfzNpgSources, handleYxfzNpgStocks, handlePocketPivotDates, handlePocketPivotStocks, handlePocketPivotIntradayDates, handlePocketPivotIntradayStocks, handlePocketNpgDates, handlePocketNpgStocks, handlePocketYxfzNpgDates, handlePocketYxfzNpgStocks, handleIndexTripleFirstDates, handleIndexTripleFirstStocks, handleOneLineRedDates, handleOneLineRedStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleSectorRpsChart, handleSectorRpsHistory, handleSectorRpsThsDates, handleSectorRpsThsStocks, handleSectorRpsThsChart, handleSectorRpsThsHistory, handleStockRpsDates, handleStockRpsStocks, handleShunguaiDates, handleShunguaiStocks, handleTrainObserveDates, handleTrainObserveStocks, handleTrainObserveIntradayDates, handleTrainObserveIntradayStocks, handleBlueDiamondDates, handleBlueDiamondStocks } from './helpers.js'
 
 const TABLES = {
   qita: 'aads_其他模式',
@@ -7,7 +7,7 @@ const TABLES = {
 export default async (req) => {
   const url = new URL(req.url)
   const parts = url.pathname.split('/').filter(Boolean)
-  const tableKey = parts.find(p => TABLES[p] || p === 'near-year-high' || p === 'sentiment' || p === 'sector-rank' || p === 'lianban' || p === 'lower-shadow' || p === 'profit-gap' || p === 'profit-gap-break' || p === 'midterm-index' || p === 'yxfz' || p === 'yxfz-npg' || p === 'pocket-pivot' || p === 'pocket-pivot-intraday' || p === 'pocket-npg' || p === 'one-word-board' || p === 'weekend-vote' || p === 'sector-rps' || p === 'stock-rps' || p === 'shunguai' || p === 'train-observe' || p === 'train-observe-intraday')
+  const tableKey = parts.find(p => TABLES[p] || p === 'near-year-high' || p === 'sentiment' || p === 'sector-rank' || p === 'lianban' || p === 'lower-shadow' || p === 'profit-gap' || p === 'profit-gap-break' || p === 'midterm-index' || p === 'yxfz' || p === 'yxfz-npg' || p === 'pocket-pivot' || p === 'pocket-pivot-intraday' || p === 'pocket-npg' || p === 'pocket-yxfz-npg' || p === 'index-triple-first' || p === 'one-line-red' || p === 'one-word-board' || p === 'weekend-vote' || p === 'sector-rps' || p === 'sector-rps-ths' || p === 'stock-rps' || p === 'shunguai' || p === 'train-observe' || p === 'train-observe-intraday' || p === 'blue-diamond')
   const action = parts[parts.length - 1]
 
   if (tableKey === 'lower-shadow') {
@@ -45,6 +45,15 @@ export default async (req) => {
   if (tableKey === 'midterm-index') {
     try {
       if (action === 'data') return await handleMidTermIndexData(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'midterm-index-rsi') {
+    try {
+      if (action === 'data') return await handleMidTermIndexRsiData(req)
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message }), { status: 500 })
@@ -97,6 +106,48 @@ export default async (req) => {
     try {
       if (action === 'dates') return await handlePocketNpgDates()
       if (action === 'stocks') return await handlePocketNpgStocks(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'pocket-yxfz-npg') {
+    try {
+      if (action === 'dates') return await handlePocketYxfzNpgDates()
+      if (action === 'stocks') return await handlePocketYxfzNpgStocks(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'sector-rps-ths') {
+    try {
+      if (action === 'dates') return await handleSectorRpsThsDates()
+      if (action === 'stocks') return await handleSectorRpsThsStocks(req)
+      if (action === 'chart') return await handleSectorRpsThsChart(req)
+      if (action === 'history') return await handleSectorRpsThsHistory(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'index-triple-first') {
+    try {
+      if (action === 'dates') return await handleIndexTripleFirstDates()
+      if (action === 'stocks') return await handleIndexTripleFirstStocks(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'one-line-red') {
+    try {
+      if (action === 'dates') return await handleOneLineRedDates()
+      if (action === 'stocks') return await handleOneLineRedStocks(req)
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message }), { status: 500 })
@@ -178,6 +229,16 @@ export default async (req) => {
     try {
       if (action === 'dates') return await handleShunguaiDates()
       if (action === 'stocks') return await handleShunguaiStocks(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'blue-diamond') {
+    try {
+      if (action === 'dates') return await handleBlueDiamondDates()
+      if (action === 'stocks') return await handleBlueDiamondStocks(req)
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message }), { status: 500 })

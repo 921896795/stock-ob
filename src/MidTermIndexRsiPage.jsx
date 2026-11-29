@@ -4,22 +4,23 @@ import dayjs from 'dayjs'
 
 const { RangePicker } = DatePicker
 
+// 主要指数（表格列排序优先）
 const MAJOR_INDEXES = [
-  { code: '000001', name: '上证指数', desc: '沪市整体' },
-  { code: '399001', name: '深证成指', desc: '深市主板' },
-  { code: '399106', name: '深证综指', desc: '深市整体' },
-  { code: '000300', name: '沪深300', desc: '沪深两市大盘股' },
-  { code: '000016', name: '上证50', desc: '沪市超大盘' },
-  { code: '000688', name: '科创50', desc: '科创板龙头' },
-  { code: '399006', name: '创业板指', desc: '创业板龙头' },
-  { code: '399102', name: '创业板综', desc: '创业板整体' },
-  { code: '399905', name: '中证500', desc: '中盘股' },
-  { code: '000852', name: '中证1000', desc: '小盘股' },
+  { code: '000001', name: '上证指数' },
+  { code: '399001', name: '深证成指' },
+  { code: '399106', name: '深证综指' },
+  { code: '000300', name: '沪深300' },
+  { code: '000016', name: '上证50' },
+  { code: '000688', name: '科创50' },
+  { code: '399006', name: '创业板指' },
+  { code: '399102', name: '创业板综' },
+  { code: '399905', name: '中证500' },
+  { code: '000852', name: '中证1000' },
 ]
 
 const SERIES = [
   { key: 'buy', color: '#ff4d4f', name: '买入信号' },
-  { key: 'end', color: '#52c41a', name: '结束信号' },
+  { key: 'sell', color: '#52c41a', name: '卖出信号' },
   { key: 'none', color: '#bfbfbf', name: '无信号' },
 ]
 
@@ -34,22 +35,21 @@ function SignalChart({ stats }) {
   const innerW = W - padL - padR
   const innerH = H - padT - padB
   const n = stats.length
-  const maxY = Math.max(1, ...stats.map(s => Math.max(s.buy, s.end, s.none)))
+  const maxY = Math.max(1, ...stats.map(s => Math.max(s.buy, s.sell, s.none)))
   const x = (i) => padL + (n <= 1 ? innerW / 2 : (innerW * i) / (n - 1))
   const y = (v) => padT + innerH - (innerH * v) / maxY
   const poly = (key) => stats.map((s, i) => `${x(i).toFixed(1)},${y(s[key]).toFixed(1)}`).join(' ')
   const yTicks = Array.from({ length: 5 }, (_, i) => Math.round((maxY * i) / 4))
   const labelEvery = Math.max(1, Math.ceil(n / 12))
 
-  // 标签索引：均匀采样 + 强制包含最后一个（最新日期）
   const labelIdx = new Set()
   for (let i = 0; i < n; i += labelEvery) labelIdx.add(i)
   if (n > 0) labelIdx.add(n - 1)
 
   const slotW = n > 0 ? innerW / n : innerW
   const cur = hover != null ? stats[hover] : null
-  const tw = 168
-  const th = 84
+  const tw = 240
+  const th = 100
   const tx = cur ? Math.min(Math.max(x(hover) - tw / 2, padL), W - padR - tw) : 0
   const ty = padT + 6
 
@@ -110,6 +110,12 @@ function SignalChart({ stats }) {
                 </text>
               </g>
             ))}
+            <text x={tx + 12} y={ty + th - 24} fontSize={11} fill="#bbb">
+              买入占比：{cur.ratio == null ? '-' : Number(cur.ratio).toFixed(1) + '%'}
+            </text>
+            <text x={tx + 12} y={ty + th - 8} fontSize={11} fill="#bbb">
+              卖出占比：{cur.sellRatio == null ? '-' : Number(cur.sellRatio).toFixed(1) + '%'}
+            </text>
           </g>
         )}
         {stats.map((s, i) => (
@@ -123,27 +129,25 @@ function SignalChart({ stats }) {
   )
 }
 
-export default function MidTermIndexPage() {
+export default function MidTermIndexRsiPage() {
   const [data, setData] = useState([])
   const [loading, setLoading] = useState(false)
   const [range, setRange] = useState(() => [dayjs().subtract(1, 'year'), dayjs()])
 
-  const fetchData = async () => {
+  useEffect(() => {
     setLoading(true)
-    try {
-      const res = await fetch('/api/midterm-index/data?weeks=0')
-      const json = await res.json()
-      if (json.error) throw new Error(json.error)
-      setData(json.data || [])
-    } catch (err) {
-      message.error('加载数据失败: ' + err.message)
-      setData([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { fetchData() }, [])
+    fetch('/api/midterm-index-rsi/data?weeks=0')
+      .then(r => r.json())
+      .then(json => {
+        if (json.error) throw new Error(json.error)
+        setData(json.data || [])
+      })
+      .catch(err => {
+        message.error('加载数据失败: ' + err.message)
+        setData([])
+      })
+      .finally(() => setLoading(false))
+  }, [])
 
   const indexes = useMemo(() => {
     const map = {}
@@ -193,12 +197,19 @@ export default function MidTermIndexPage() {
   const stats = useMemo(() => {
     const byDate = {}
     filtered.forEach(r => {
-      if (!byDate[r.week_date]) byDate[r.week_date] = { date: r.week_date, buy: 0, end: 0, none: 0 }
+      if (!byDate[r.week_date]) {
+        byDate[r.week_date] = { date: r.week_date, buy: 0, sell: 0, none: 0, total: 0, ratio: null }
+      }
+      byDate[r.week_date].total++
       if (r.is_buy_signal) byDate[r.week_date].buy++
-      else if (r.is_end_signal) byDate[r.week_date].end++
+      else if (r.is_sell_signal) byDate[r.week_date].sell++
       else byDate[r.week_date].none++
+      if (r.buy_ratio != null) byDate[r.week_date].ratio = Number(r.buy_ratio) * 100
     })
-    return Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date))
+    return Object.values(byDate).map(d => ({
+      ...d,
+      sellRatio: d.total ? (d.sell / d.total) * 100 : null,
+    })).sort((a, b) => a.date.localeCompare(b.date))
   }, [filtered])
 
   const rows = useMemo(() => {
@@ -210,26 +221,11 @@ export default function MidTermIndexPage() {
     return Object.values(byDate).sort((a, b) => b.week_date.localeCompare(a.week_date))
   }, [filtered])
 
-  const majorStats = useMemo(() => {
-    const majorCodes = new Set(MAJOR_INDEXES.map(m => m.code))
-    const byDate = {}
-    filtered.forEach(r => {
-      if (!majorCodes.has(r.index_code)) return
-      if (!byDate[r.week_date]) byDate[r.week_date] = { date: r.week_date, buy: 0, end: 0, none: 0 }
-      if (r.is_buy_signal) byDate[r.week_date].buy++
-      else if (r.is_end_signal) byDate[r.week_date].end++
-      else byDate[r.week_date].none++
-    })
-    return Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date))
-  }, [filtered])
-
   const renderCell = (record) => {
     if (!record) return null
-    const isBuy = record.is_buy_signal
-    const isEnd = record.is_end_signal
-    if (!isBuy && !isEnd) return null
-    const bg = isBuy ? '#ff4d4f' : '#52c41a'
-    return <div style={{ width: '100%', height: 18, borderRadius: 3, background: bg }} />
+    const color = record.is_buy_signal ? '#ff4d4f' : record.is_sell_signal ? '#52c41a' : null
+    if (!color) return null
+    return <div style={{ width: '100%', height: 18, borderRadius: 3, background: color }} />
   }
 
   const columns = [
@@ -252,7 +248,7 @@ export default function MidTermIndexPage() {
   return (
     <>
       <div className="page-header">
-        <p>中期指数信号（共 {indexes.length} 个指数，红色=买入信号，绿色=结束信号）</p>
+        <p>RSI 中期指数信号（共 {indexes.length} 个指数，红色=中期买入，绿色=中期卖出）</p>
       </div>
 
       <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -276,20 +272,11 @@ export default function MidTermIndexPage() {
             {se.name}
           </span>
         ))}
-        <span style={{ fontSize: 12, color: '#999' }}>（每日各信号的指数数量，鼠标悬停查看具体数值）</span>
+        <span style={{ fontSize: 12, color: '#999' }}>（每周各信号的指数数量，悬停可见当日买入/卖出占比）</span>
       </div>
 
       <div className="table-wrapper" style={{ marginBottom: 24 }}>
         <SignalChart stats={stats} />
-      </div>
-
-      <div style={{ marginBottom: 8, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>大指数信号数量</span>
-        <span style={{ fontSize: 12, color: '#999' }}>（仅统计上述 10 个大指数，颜色含义同上，鼠标悬停查看具体数值）</span>
-      </div>
-
-      <div className="table-wrapper" style={{ marginBottom: 24 }}>
-        <SignalChart stats={majorStats} />
       </div>
 
       <div className="table-wrapper">
@@ -303,15 +290,15 @@ export default function MidTermIndexPage() {
       <div className="rule-box">
         <div className="rule-title">模型规则：</div>
         <ol>
-          <li><code>买入</code>：本周收盘价 ≥ 最近 4 周最高收盘价</li>
-          <li><code>结束</code>：本周收盘价 ≤ 最近 4 周最低收盘价</li>
-        </ol>
-        <div className="rule-title">运行时间：</div>
-        <ol>
-          <li>每周六 <code>06:00 / 06:30</code>（crontab）</li>
+          <li><code>金叉</code>：<code>RSI1(6)</code> 上穿 <code>RSI2(12)</code> 即 <code>is_golden_cross = 1</code></li>
+          <li><code>中期买入</code>：金叉成立且 <code>RSI1 &gt; RSI3(13)</code>，即 <code>is_buy_signal = 1</code></li>
+          <li><code>死叉</code>：前一周 <code>RSI1 &gt;= RSI2</code> 且本周 <code>RSI1 &lt; RSI2</code> 且本周 <code>RSI1 &lt; RSI3</code>，即 <code>is_death_cross = 1</code></li>
+          <li><code>中期卖出</code>：死叉成立（含 <code>RSI1 &lt; RSI3</code> 确认），即 <code>is_sell_signal = 1</code></li>
+          <li>周线口径：<code>week_date</code> 为业务周五（由麦蕊周日换算），原始周日存于 <code>mkt_week_date</code></li>
+          <li>全池统计：<code>buy_count</code>/<code>sell_count</code> 为当周买入/卖出信号数、<code>total_count</code> 参与统计指数总数、<code>buy_ratio</code>/<code>sell_ratio</code> 为二者之比（周共振明细见 <code>dws_mkt_index_rsi_resonance_w</code>）</li>
         </ol>
         <div className="rule-title">数据库表：</div>
-        <div><code>dwd_mkt_midterm_index_signal_w</code></div>
+        <div><code>dwd_mkt_index_rsi_signal_w</code></div>
       </div>
     </>
   )

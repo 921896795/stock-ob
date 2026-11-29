@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Table, Select, Input, message } from 'antd'
+import { Table, Input, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const fmtNum = (v, digits = 2) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(digits))
 const renderFlag = (v) => (v
@@ -14,6 +15,7 @@ export default function ShunguaiPage() {
   const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [keyword, setKeyword] = useState('')
+  const [boards, setBoards] = useState([])
 
   useEffect(() => {
     fetch('/api/shunguai/dates')
@@ -28,6 +30,7 @@ export default function ShunguaiPage() {
       const params = new URLSearchParams({ page: p, pageSize: 100 })
       if (date) params.set('date', date)
       if (keyword) params.set('keyword', keyword)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/shunguai/stocks?${params}`)
       const json = await res.json()
@@ -43,7 +46,7 @@ export default function ShunguaiPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, keyword])
+  }, [date, keyword, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -92,12 +95,9 @@ export default function ShunguaiPage() {
       </div>
 
       <div className="filter-bar">
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={date} onChange={setDate} />
+        <span>板块：</span>
+        <BoardSelect value={boards} onChange={setBoards} />
         <Input.Search
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"

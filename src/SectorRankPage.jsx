@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Select, Input, Spin, Empty } from 'antd'
+import { DateSelect } from './BoardFilter'
 
 export default function SectorRankPage() {
   const [dates, setDates] = useState([])
@@ -44,12 +45,7 @@ export default function SectorRankPage() {
           placeholder="搜索板块名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setIndustryFilter(v)} enterButton="搜索"
         />
-        <Select
-          allowClear placeholder="选择日期" style={{ width: 160 }}
-          value={dateFilter} onChange={setDateFilter}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={dateFilter} onChange={setDateFilter} placeholder="选择日期" />
         <Select
           allowClear placeholder="结果阶段" style={{ width: 160 }}
           value={phaseFilter} onChange={setPhaseFilter}

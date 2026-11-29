@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Table, Select, Input, message } from 'antd'
+import { BoardSelect, DateSelect } from './BoardFilter'
 
 const fmtNum = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(2))
 
@@ -37,6 +38,7 @@ export default function ProfitGapBreakPage() {
   const [priceTime, setPriceTime] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [compareSource, setCompareSource] = useState('信号日比+历史比')
+  const [boards, setBoards] = useState([])
 
   // 从交易日列表推导可选年份（降序）
   const years = useMemo(() => {
@@ -64,6 +66,7 @@ export default function ProfitGapBreakPage() {
       if (priceTime) params.set('priceTime', priceTime)
       if (keyword) params.set('keyword', keyword)
       if (compareSource) params.set('compareSource', compareSource)
+      if (boards.length) params.set('boards', boards.join(','))
 
       const res = await fetch(`/api/profit-gap-break/stocks?${params}`)
       const json = await res.json()
@@ -79,7 +82,7 @@ export default function ProfitGapBreakPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, year, priceTime, keyword, compareSource])
+  }, [date, year, priceTime, keyword, compareSource, boards])
 
   useEffect(() => {
     fetchData(1)
@@ -117,18 +120,8 @@ export default function ProfitGapBreakPage() {
           options={years.map(y => ({ label: y, value: y }))}
           showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
         />
-        <Select
-          allowClear placeholder="现价时间" style={{ width: 140 }}
-          value={priceTime} onChange={(v) => setPriceTime(v)}
-          options={priceTimes.map(t => ({ label: t, value: t }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
-        <Select
-          allowClear placeholder="交易日" style={{ width: 160 }}
-          value={date} onChange={(v) => setDate(v)}
-          options={dates.map(d => ({ label: d, value: d }))}
-          showSearch filterOption={(input, option) => (option?.label ?? '').includes(input)}
-        />
+        <DateSelect value={priceTime} onChange={setPriceTime} placeholder="现价时间" style={{ width: 140 }} />
+        <DateSelect value={date} onChange={setDate} />
         <Select
           allowClear placeholder="比价来源" style={{ width: 140 }}
           value={compareSource} onChange={(v) => setCompareSource(v)}
@@ -138,6 +131,7 @@ export default function ProfitGapBreakPage() {
           placeholder="搜索股票代码或名称" style={{ width: 240 }}
           allowClear onSearch={(v) => setKeyword(v)} enterButton="搜索"
         />
+        <span>板块：<BoardSelect value={boards} onChange={setBoards} /></span>
       </div>
 
       <div className="table-wrapper">
