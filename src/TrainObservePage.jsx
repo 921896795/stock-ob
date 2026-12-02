@@ -139,7 +139,7 @@ export default function TrainObservePage() {
         <div className="table-title">{group ? '按股票去重（近一个月；交易日取并集、RPS250 取所有值）' : '信号明细（按交易日倒序）'}</div>
         <Table
           sticky
-          rowKey={group ? 'stock_code' : (r, i) => `${r.trade_date}_${r.stock_code}_${i}`}
+          rowKey={group ? 'stock_code' : 'id'}
           columns={group ? groupColumns : detailColumns} dataSource={data} loading={loading}
           onChange={(_, __, sorter) => {
             setSortField(sorter.order ? sorter.columnKey : null)

@@ -562,10 +562,17 @@ body {
 }
 
 .model-tabs {
-  display: flex;
-  flex-wrap: wrap;
   padding: 0 24px 12px;
   border-top: 1px solid #f5f5f5;
+}
+
+.model-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.model-tab-row + .model-tab-row {
+  margin-top: 2px;
 }
 
 .model-empty {

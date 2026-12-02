@@ -143,7 +143,7 @@ Object.entries(TABLES).forEach(([key, table]) => {
         }
       }
       if (excludeSoleSource) { conditions.push('TRIM(t.source_table) <> ?'); params.push(excludeSoleSource) }
-      if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+      if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
       const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -332,7 +332,7 @@ app.get('/api/lianban/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
     if (isYizi) { conditions.push('t.is_yizi = ?'); params.push(Number(isYizi)) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -398,7 +398,7 @@ app.get('/api/lower-shadow/stocks', async (req, res) => {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -412,11 +412,10 @@ app.get('/api/lower-shadow/stocks', async (req, res) => {
 
     const offset = (page - 1) * pageSize
     const [data] = await pool.execute(
-      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.board_type,
-              t.prev_close, t.open_price, t.high_price, t.low_price, t.close_price,
-              t.lower_shadow, t.ma5, t.ma10, t.cross_price,
-              t.break_ma5_pct, t.break_ma10_pct, t.change_pct, t.zt_cnt,
-              t.industry_sw, t.concept_sectors
+      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.exchange, t.board_type,
+              t.rps_50d, t.rps_120d, t.rps_250d,
+              t.industry_sw, t.concept_sectors,
+              t.source_type, t.source_name, t.pool_report_quarter, t.updated_at
        FROM \`${LOWER_SHADOW_TABLE}\` t
        ${where}
        ORDER BY t.trade_date DESC, t.stock_code ASC
@@ -427,9 +426,10 @@ app.get('/api/lower-shadow/stocks', async (req, res) => {
     const formatted = data.map(row => ({
       ...row,
       trade_date: formatDate(row.trade_date),
-      change_pct: row.change_pct != null ? Number(row.change_pct) : null,
-      break_ma5_pct: row.break_ma5_pct != null ? Number(row.break_ma5_pct) : null,
-      break_ma10_pct: row.break_ma10_pct != null ? Number(row.break_ma10_pct) : null,
+      rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
+      rps_120d: row.rps_120d != null ? Number(row.rps_120d) : null,
+      rps_250d: row.rps_250d != null ? Number(row.rps_250d) : null,
+      updated_at: formatDateTime(row.updated_at),
     }))
 
     res.json({ total, page, pageSize, data: formatted })
@@ -466,7 +466,7 @@ app.get('/api/near-year-high/stocks', async (req, res) => {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (exchange) { conditions.push('t.exchange = ?'); params.push(exchange) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (!Number.isNaN(ratio)) { conditions.push('t.close_hhv_ratio >= ?'); params.push(ratio) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
@@ -531,7 +531,7 @@ app.get('/api/shunguai/stocks', async (req, res) => {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -596,7 +596,7 @@ app.get('/api/blue-diamond/stocks', async (req, res) => {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -611,8 +611,7 @@ app.get('/api/blue-diamond/stocks', async (req, res) => {
     const offset = (page - 1) * pageSize
     const [data] = await pool.execute(
       `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.source_type, t.close_price,
-              t.rps_20d, t.rps_50d, t.drawdown_pct, t.turnover_pct,
-              t.cond_0001, t.cond_0002, t.cond_01, t.cond_02, t.cond_03, t.cond_04, t.cond_05,
+              t.rps_20d, t.rps_50d, t.turnover_pct,
               t.pool_report_quarter, t.updated_at
        FROM \`${BLUE_DIAMOND_TABLE}\` t
        ${where}
@@ -627,8 +626,74 @@ app.get('/api/blue-diamond/stocks', async (req, res) => {
       close_price: row.close_price != null ? Number(row.close_price) : null,
       rps_20d: row.rps_20d != null ? Number(row.rps_20d) : null,
       rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
-      drawdown_pct: row.drawdown_pct != null ? Number(row.drawdown_pct) : null,
       turnover_pct: row.turnover_pct != null ? Number(row.turnover_pct) : null,
+      updated_at: formatDateTime(row.updated_at),
+    }))
+
+    res.json({ total, page, pageSize, data: formatted })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// 北向&基金 API
+const NORTH_FUND_TABLE = 'ads_mkt_fund_north_pick_q'
+
+app.get('/api/north-fund/dates', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT north_snapshot_date AS trade_date FROM \`${NORTH_FUND_TABLE}\` WHERE north_snapshot_date IS NOT NULL ORDER BY trade_date DESC`
+    )
+    res.json(rows.map(r => formatDate(r.trade_date)))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.get('/api/north-fund/stocks', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
+    const date = req.query.date || ''
+    const keyword = req.query.keyword || ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.north_snapshot_date = ?'); params.push(date) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const bc = buildBoardCondition(req.query.boards, 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) as total FROM \`${NORTH_FUND_TABLE}\` t ${where}`, params,
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await pool.execute(
+      `SELECT t.id, t.report_label, t.north_snapshot_date, t.stock_code, t.stock_name,
+              t.north_hold_value, t.north_hold_float_pct, t.north_hold_total_pct,
+              t.inst_hold_ratio, t.inst_float_ratio, t.inst_count,
+              t.source_name, t.updated_at
+       FROM \`${NORTH_FUND_TABLE}\` t
+       ${where}
+       ORDER BY t.north_snapshot_date DESC, t.stock_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    const formatted = data.map(row => ({
+      ...row,
+      north_snapshot_date: formatDate(row.north_snapshot_date),
+      north_hold_value: row.north_hold_value != null ? Number(row.north_hold_value) : null,
+      north_hold_float_pct: row.north_hold_float_pct != null ? Number(row.north_hold_float_pct) : null,
+      north_hold_total_pct: row.north_hold_total_pct != null ? Number(row.north_hold_total_pct) : null,
+      inst_hold_ratio: row.inst_hold_ratio != null ? Number(row.inst_hold_ratio) : null,
+      inst_float_ratio: row.inst_float_ratio != null ? Number(row.inst_float_ratio) : null,
       updated_at: formatDateTime(row.updated_at),
     }))
 
@@ -640,6 +705,7 @@ app.get('/api/blue-diamond/stocks', async (req, res) => {
 
 // 口袋支点（盘中） API
 const POCKET_PIVOT_INTRADAY_TABLE = 'dwd_mkt_pocket_pivot_intraday_d'
+const POCKET_PIVOT_SORTABLE = new Set(['pct_change'])
 
 app.get('/api/pocket-pivot-intraday/dates', async (req, res) => {
   try {
@@ -658,19 +724,23 @@ app.get('/api/pocket-pivot-intraday/stocks', async (req, res) => {
     const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize) || 100))
     const date = req.query.date || ''
     const keyword = req.query.keyword || ''
+    const sortField = req.query.sortField || ''
+    const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
-
+    const orderBy = (sortField && sortOrder && POCKET_PIVOT_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.stock_code ASC`
+      : `ORDER BY t.trade_date DESC, t.rps_120d DESC, t.stock_code ASC`
 
     const [countRows] = await pool.execute(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_INTRADAY_TABLE}\` t ${where}`, params
@@ -683,7 +753,7 @@ app.get('/api/pocket-pivot-intraday/stocks', async (req, res) => {
               t.rps_50d, t.rps_120d, t.rps_250d, t.source_type, t.updated_at
        FROM \`${POCKET_PIVOT_INTRADAY_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.rps_120d DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -738,7 +808,7 @@ function trainObserveHandler(table) {
         if (dateFrom) { conditions.push('t.trade_date >= ?'); params.push(dateFrom) }
         if (dateTo) { conditions.push('t.trade_date <= ?'); params.push(dateTo) }
       }
-      if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+      if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
       if (signalTypes.length) {
         conditions.push(`t.signal_type IN (${signalTypes.map(() => '?').join(',')})`)
         params.push(...signalTypes)
@@ -880,7 +950,7 @@ app.get('/api/sector-rps/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (exchange) { conditions.push('t.exchange = ?'); params.push(exchange) }
     if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
-    if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -967,7 +1037,7 @@ app.get('/api/sector-rps/chart', async (req, res) => {
     const conditions = [`t.trade_date IN (${dates.map(() => '?').join(', ')})`]
     const params = [...dates]
     if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
-    if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const [data] = await pool.execute(
       `SELECT t.trade_date, t.index_code, t.index_name, t.exchange,
@@ -1020,7 +1090,7 @@ app.get('/api/sector-rps/history', async (req, res) => {
               t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
-       WHERE (t.index_code LIKE ? OR t.index_name LIKE ?)
+       WHERE (t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))
          AND t.trade_date >= ? AND t.trade_date <= ?
        ORDER BY t.index_code ASC, t.trade_date ASC`,
       [`%${keyword}%`, `%${keyword}%`, startDate, endDate]
@@ -1465,7 +1535,7 @@ app.get('/api/yxfz/stocks', async (req, res) => {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (sourceName) { conditions.push('t.source_name = ?'); params.push(sourceName) }
     if (recentDays > 0) {
       conditions.push(`t.trade_date >= (SELECT trade_date FROM (SELECT DISTINCT trade_date FROM \`${YXFZ_TABLE}\` ORDER BY trade_date DESC LIMIT ${recentDays - 1}, 1) AS x)`)
@@ -1557,7 +1627,7 @@ app.get('/api/yxfz-npg/stocks', async (req, res) => {
     if (isFirstWithinYear === '0' || isFirstWithinYear === '1') {
       conditions.push('t.is_first_within_year = ?'); params.push(Number(isFirstWithinYear))
     }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
@@ -1622,6 +1692,8 @@ app.get('/api/pocket-pivot/stocks', async (req, res) => {
     const date = req.query.date || ''
     const year = req.query.year || ''
     const keyword = req.query.keyword || ''
+    const sortField = req.query.sortField || ''
+    const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -1629,8 +1701,7 @@ app.get('/api/pocket-pivot/stocks', async (req, res) => {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (year) { conditions.push('YEAR(t.trade_date) = ?'); params.push(year) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -1640,6 +1711,10 @@ app.get('/api/pocket-pivot/stocks', async (req, res) => {
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
 
+
+    const orderBy = (sortField && sortOrder && POCKET_PIVOT_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.stock_code ASC`
+      : `ORDER BY t.trade_date DESC, t.stock_code ASC`
 
     const [countRows] = await pool.execute(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_TABLE}\` t ${where}`, params,
@@ -1652,7 +1727,7 @@ app.get('/api/pocket-pivot/stocks', async (req, res) => {
               t.rps_50d, t.rps_120d, t.rps_250d, t.source_type
        FROM \`${POCKET_PIVOT_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -1710,8 +1785,7 @@ app.get('/api/pocket-npg/stocks', async (req, res) => {
       conditions.push('t.is_first_within_year = ?'); params.push(Number(isFirstWithinYear))
     }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
@@ -1786,8 +1860,7 @@ app.get('/api/pocket-yxfz-npg/stocks', async (req, res) => {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2052,8 +2125,7 @@ app.get('/api/index-triple-first/stocks', async (req, res) => {
       conditions.push(`t.\`${firstType}\` = 1`)
     }
     if (keyword) {
-      conditions.push(`(CONVERT(t.index_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.index_name LIKE ?)`)
+      conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2098,6 +2170,7 @@ app.get('/api/index-triple-first/stocks', async (req, res) => {
 
 // ====== 一线红 API ======
 const ONE_LINE_RED_TABLE = 'ads_mkt_one_line_red_d'
+const ONE_LINE_RED_SORTABLE = new Set(['pct_change', 'rps_20d', 'rps_50d', 'rps_120d', 'rps_250d'])
 
 app.get('/api/one-line-red/dates', async (req, res) => {
   try {
@@ -2117,6 +2190,8 @@ app.get('/api/one-line-red/stocks', async (req, res) => {
     const date = req.query.date || ''
     const keyword = req.query.keyword || ''
     const minPct = parseFloat(req.query.minPct)
+    const sortField = req.query.sortField || ''
+    const sortOrder = req.query.sortOrder === 'ascend' ? 'ASC' : req.query.sortOrder === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -2124,8 +2199,7 @@ app.get('/api/one-line-red/stocks', async (req, res) => {
     if (date) { conditions.push('t.signal_date = ?'); params.push(date) }
     if (!Number.isNaN(minPct)) { conditions.push('t.pct_change >= ?'); params.push(minPct) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2142,12 +2216,15 @@ app.get('/api/one-line-red/stocks', async (req, res) => {
     const total = countRows[0].total
 
     const offset = (page - 1) * pageSize
+    const orderBy = (sortField && sortOrder && ONE_LINE_RED_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.signal_date DESC, t.stock_code ASC`
+      : `ORDER BY t.signal_date DESC, t.stock_code ASC`
     const [data] = await pool.execute(
       `SELECT t.signal_date, t.stock_code, t.stock_name, t.close_price, t.high_price,
               t.pct_change, t.rps_20d, t.rps_50d, t.rps_120d, t.rps_250d, t.near_high_ratio
        FROM \`${ONE_LINE_RED_TABLE}\` t
        ${where}
-       ORDER BY t.signal_date DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -2199,7 +2276,7 @@ app.get('/api/one-word-board/stocks', async (req, res) => {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(req.query.boards, 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }

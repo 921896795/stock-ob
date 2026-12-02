@@ -23,6 +23,8 @@ export default function PocketPivotIntradayPage() {
   const [date, setDate] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [boards, setBoards] = useState([])
+  const [sortField, setSortField] = useState(null)
+  const [sortOrder, setSortOrder] = useState(null)
 
   useEffect(() => {
     fetch('/api/pocket-pivot-intraday/dates')
@@ -38,6 +40,7 @@ export default function PocketPivotIntradayPage() {
       if (date) params.set('date', date)
       if (keyword) params.set('keyword', keyword)
       if (boards.length) params.set('boards', boards.join(','))
+      if (sortField && sortOrder) { params.set('sortField', sortField); params.set('sortOrder', sortOrder) }
 
       const res = await fetch(`/api/pocket-pivot-intraday/stocks?${params}`)
       const json = await res.json()
@@ -53,18 +56,20 @@ export default function PocketPivotIntradayPage() {
     } finally {
       setLoading(false)
     }
-  }, [date, keyword, boards])
+  }, [date, keyword, boards, sortField, sortOrder])
 
   useEffect(() => {
     fetchData(1)
   }, [fetchData])
+
+  const sp = (key) => ({ sorter: true, sortOrder: sortField === key ? sortOrder : null })
 
   const columns = [
     { title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 110 },
     { title: '股票代码', dataIndex: 'stock_code', key: 'stock_code', width: 110 },
     { title: '股票名称', dataIndex: 'stock_name', key: 'stock_name', width: 130 },
     { title: '收盘价', dataIndex: 'close_price', key: 'close_price', width: 100, align: 'right', render: fmtNum },
-    { title: '涨幅(%)', dataIndex: 'pct_change', key: 'pct_change', width: 100, align: 'right', render: pctRender },
+    { title: '涨幅(%)', dataIndex: 'pct_change', key: 'pct_change', width: 100, align: 'right', render: pctRender, ...sp('pct_change') },
     { title: 'RPS50', dataIndex: 'rps_50d', key: 'rps_50d', width: 90, align: 'right', render: fmtNum },
     { title: 'RPS120', dataIndex: 'rps_120d', key: 'rps_120d', width: 90, align: 'right', render: fmtNum },
     { title: 'RPS250', dataIndex: 'rps_250d', key: 'rps_250d', width: 90, align: 'right', render: fmtNum },
@@ -93,6 +98,10 @@ export default function PocketPivotIntradayPage() {
           sticky
           rowKey={(r) => `${r.stock_code}-${r.trade_date}`}
           columns={columns} dataSource={data} loading={loading}
+          onChange={(_, __, sorter) => {
+            setSortField(sorter.order ? sorter.columnKey : null)
+            setSortOrder(sorter.order || null)
+          }}
           pagination={{
             current: page, pageSize: 100, total,
             showTotal: (t) => `共 ${t.toLocaleString()} 条`,

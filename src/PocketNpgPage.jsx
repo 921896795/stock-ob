@@ -9,18 +9,10 @@ export default function PocketNpgPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [firstOnly, setFirstOnly] = useState(undefined)
   const [boards, setBoards] = useState([])
-
-  useEffect(() => {
-    fetch('/api/pocket-npg/dates')
-      .then(r => r.json())
-      .then(setDates)
-      .catch(() => {})
-  }, [])
 
   const fetchData = useCallback(async (p = 1) => {
     setLoading(true)

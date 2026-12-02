@@ -16,18 +16,10 @@ export default function OneWordBoardPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [boardType, setBoardType] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [boards, setBoards] = useState([])
-
-  useEffect(() => {
-    fetch('/api/one-word-board/dates')
-      .then(r => r.json())
-      .then(setDates)
-      .catch(() => {})
-  }, [])
 
   const fetchData = useCallback(async (p = 1) => {
     setLoading(true)

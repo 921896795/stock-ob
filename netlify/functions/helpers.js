@@ -108,7 +108,7 @@ export async function handleStocks(table, req) {
       }
     }
     if (excludeSoleSource) { conditions.push('TRIM(t.source_table) <> ?'); params.push(excludeSoleSource) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
@@ -196,7 +196,7 @@ export async function handleNearYearHighStocks(req) {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (exchange) { conditions.push('t.exchange = ?'); params.push(exchange) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (!Number.isNaN(ratio)) { conditions.push('t.close_hhv_ratio >= ?'); params.push(ratio) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
@@ -239,6 +239,7 @@ export async function handleNearYearHighStocks(req) {
 // ====== 口袋支点（盘中） ======
 
 const POCKET_PIVOT_INTRADAY_TABLE = 'dwd_mkt_pocket_pivot_intraday_d'
+const POCKET_PIVOT_SORTABLE = new Set(['pct_change'])
 
 // ====== 蓝色钻石 ======
 
@@ -267,7 +268,7 @@ export async function handleBlueDiamondStocks(req) {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -282,8 +283,7 @@ export async function handleBlueDiamondStocks(req) {
     const offset = (page - 1) * pageSize
     const [data] = await queryWithRetry(
       `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.source_type, t.close_price,
-              t.rps_20d, t.rps_50d, t.drawdown_pct, t.turnover_pct,
-              t.cond_0001, t.cond_0002, t.cond_01, t.cond_02, t.cond_03, t.cond_04, t.cond_05,
+              t.rps_20d, t.rps_50d, t.turnover_pct,
               t.pool_report_quarter, t.updated_at
        FROM \`${BLUE_DIAMOND_TABLE}\` t
        ${where}
@@ -300,8 +300,76 @@ export async function handleBlueDiamondStocks(req) {
         close_price: row.close_price != null ? Number(row.close_price) : null,
         rps_20d: row.rps_20d != null ? Number(row.rps_20d) : null,
         rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
-        drawdown_pct: row.drawdown_pct != null ? Number(row.drawdown_pct) : null,
         turnover_pct: row.turnover_pct != null ? Number(row.turnover_pct) : null,
+        updated_at: formatDateTime(row.updated_at),
+      })),
+    })
+  } catch (err) {
+    return jsonResponse({ error: err.message }, 500)
+  }
+}
+
+// ====== 北向&基金 ======
+const NORTH_FUND_TABLE = 'ads_mkt_fund_north_pick_q'
+
+export async function handleNorthFundDates() {
+  try {
+    const [rows] = await queryWithRetry(
+      `SELECT DISTINCT north_snapshot_date AS trade_date FROM \`${NORTH_FUND_TABLE}\` WHERE north_snapshot_date IS NOT NULL ORDER BY trade_date DESC`
+    )
+    return jsonResponse(rows.map(r => formatDate(r.trade_date)))
+  } catch (err) {
+    return jsonResponse({ error: err.message }, 500)
+  }
+}
+
+export async function handleNorthFundStocks(req) {
+  try {
+    const url = new URL(req.url)
+    const page = Math.max(1, parseInt(url.searchParams.get('page')) || 1)
+    const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get('pageSize')) || 100))
+    const date = url.searchParams.get('date') || ''
+    const keyword = url.searchParams.get('keyword') || ''
+
+    const conditions = []
+    const params = []
+
+    if (date) { conditions.push('t.north_snapshot_date = ?'); params.push(date) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
+
+    const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
+    if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
+
+    const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+
+    const [countRows] = await queryWithRetry(
+      `SELECT COUNT(*) as total FROM \`${NORTH_FUND_TABLE}\` t ${where}`, params
+    )
+    const total = countRows[0].total
+
+    const offset = (page - 1) * pageSize
+    const [data] = await queryWithRetry(
+      `SELECT t.id, t.report_label, t.north_snapshot_date, t.stock_code, t.stock_name,
+              t.north_hold_value, t.north_hold_float_pct, t.north_hold_total_pct,
+              t.inst_hold_ratio, t.inst_float_ratio, t.inst_count,
+              t.source_name, t.updated_at
+       FROM \`${NORTH_FUND_TABLE}\` t
+       ${where}
+       ORDER BY t.north_snapshot_date DESC, t.stock_code ASC
+       LIMIT ? OFFSET ?`,
+      [...params, String(pageSize), String(offset)]
+    )
+
+    return jsonResponse({
+      total, page, pageSize,
+      data: data.map(row => ({
+        ...row,
+        north_snapshot_date: formatDate(row.north_snapshot_date),
+        north_hold_value: row.north_hold_value != null ? Number(row.north_hold_value) : null,
+        north_hold_float_pct: row.north_hold_float_pct != null ? Number(row.north_hold_float_pct) : null,
+        north_hold_total_pct: row.north_hold_total_pct != null ? Number(row.north_hold_total_pct) : null,
+        inst_hold_ratio: row.inst_hold_ratio != null ? Number(row.inst_hold_ratio) : null,
+        inst_float_ratio: row.inst_float_ratio != null ? Number(row.inst_float_ratio) : null,
         updated_at: formatDateTime(row.updated_at),
       })),
     })
@@ -328,20 +396,23 @@ export async function handlePocketPivotIntradayStocks(req) {
     const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get('pageSize')) || 100))
     const date = url.searchParams.get('date') || ''
     const keyword = url.searchParams.get('keyword') || ''
+    const sortField = url.searchParams.get('sortField') || ''
+    const sortOrder = url.searchParams.get('sortOrder') === 'ascend' ? 'ASC' : url.searchParams.get('sortOrder') === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
-
-
+    const orderBy = (sortField && sortOrder && POCKET_PIVOT_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.stock_code ASC`
+      : `ORDER BY t.trade_date DESC, t.rps_120d DESC, t.stock_code ASC`
 
     const [countRows] = await queryWithRetry(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_INTRADAY_TABLE}\` t ${where}`, params
@@ -354,7 +425,7 @@ export async function handlePocketPivotIntradayStocks(req) {
               t.rps_50d, t.rps_120d, t.rps_250d, t.source_type, t.updated_at
        FROM \`${POCKET_PIVOT_INTRADAY_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.rps_120d DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -411,7 +482,7 @@ async function handleTrainObserveStocksByTable(req, table) {
       if (dateFrom) { conditions.push('t.trade_date >= ?'); params.push(dateFrom) }
       if (dateTo) { conditions.push('t.trade_date <= ?'); params.push(dateTo) }
     }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (signalTypes.length) {
       conditions.push(`t.signal_type IN (${signalTypes.map(() => '?').join(',')})`)
       params.push(...signalTypes)
@@ -549,7 +620,7 @@ export async function handleShunguaiStocks(req) {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -712,7 +783,7 @@ export async function handleLianbanStocks(req) {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -780,7 +851,7 @@ export async function handleLowerShadowStocks(req) {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -794,11 +865,10 @@ export async function handleLowerShadowStocks(req) {
 
     const offset = (page - 1) * pageSize
     const [data] = await queryWithRetry(
-      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.board_type,
-              t.prev_close, t.open_price, t.high_price, t.low_price, t.close_price,
-              t.lower_shadow, t.ma5, t.ma10, t.cross_price,
-              t.break_ma5_pct, t.break_ma10_pct, t.change_pct, t.zt_cnt,
-              t.industry_sw, t.concept_sectors
+      `SELECT t.id, t.trade_date, t.stock_code, t.stock_name, t.exchange, t.board_type,
+              t.rps_50d, t.rps_120d, t.rps_250d,
+              t.industry_sw, t.concept_sectors,
+              t.source_type, t.source_name, t.pool_report_quarter, t.updated_at
        FROM \`${LOWER_SHADOW_TABLE}\` t
        ${where}
        ORDER BY t.trade_date DESC, t.stock_code ASC
@@ -809,9 +879,10 @@ export async function handleLowerShadowStocks(req) {
     const formatted = data.map(row => ({
       ...row,
       trade_date: formatDate(row.trade_date),
-      change_pct: row.change_pct != null ? Number(row.change_pct) : null,
-      break_ma5_pct: row.break_ma5_pct != null ? Number(row.break_ma5_pct) : null,
-      break_ma10_pct: row.break_ma10_pct != null ? Number(row.break_ma10_pct) : null,
+      rps_50d: row.rps_50d != null ? Number(row.rps_50d) : null,
+      rps_120d: row.rps_120d != null ? Number(row.rps_120d) : null,
+      rps_250d: row.rps_250d != null ? Number(row.rps_250d) : null,
+      updated_at: formatDateTime(row.updated_at),
     }))
 
     return jsonResponse({ total, page, pageSize, data: formatted })
@@ -823,6 +894,13 @@ export async function handleLowerShadowStocks(req) {
 // ====== 板块RPS ======
 
 const SECTOR_RPS_TABLE = 'dwd_mkt_index_rps_d'
+
+// 排序字段白名单，避免 SQL 注入（sector-rps 与 sector-rps-ths 共用）
+const SECTOR_RPS_SORTABLE = new Set([
+  'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
+  'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
+  'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
+])
 
 export async function handleSectorRpsDates() {
   try {
@@ -853,16 +931,10 @@ export async function handleSectorRpsStocks(req) {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (exchange) { conditions.push('t.exchange = ?'); params.push(exchange) }
     if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
-    if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
-    // 排序字段白名单，避免 SQL 注入
-    const SECTOR_RPS_SORTABLE = new Set([
-      'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
-      'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
-      'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
-    ])
     const orderBy = (sortField && sortOrder && SECTOR_RPS_SORTABLE.has(sortField))
       ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.index_code ASC`
       : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.index_code ASC'
@@ -944,7 +1016,7 @@ export async function handleSectorRpsChart(req) {
     const conditions = [`t.trade_date IN (${dates.map(() => '?').join(', ')})`]
     const params = [...dates]
     if (tripleRed === '1' || tripleRed === '0') { conditions.push('t.is_triple_red = ?'); params.push(tripleRed) }
-    if (keyword) { conditions.push('(t.index_code LIKE ? OR t.index_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const [data] = await queryWithRetry(
       `SELECT t.trade_date, t.index_code, t.index_name, t.exchange,
@@ -998,7 +1070,7 @@ export async function handleSectorRpsHistory(req) {
               t.rps_5d, t.rps_10d, t.rps_15d, t.rps_20d, t.rps_50d,
               t.red_cnt, t.is_triple_red
        FROM \`${SECTOR_RPS_TABLE}\` t
-       WHERE (t.index_code LIKE ? OR t.index_name LIKE ?)
+       WHERE (t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))
          AND t.trade_date >= ? AND t.trade_date <= ?
        ORDER BY t.index_code ASC, t.trade_date ASC`,
       [`%${keyword}%`, `%${keyword}%`, startDate, endDate]
@@ -1058,12 +1130,6 @@ export async function handleSectorRpsThsStocks(req) {
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
-    // 排序字段白名单，避免 SQL 注入
-    const SECTOR_RPS_SORTABLE = new Set([
-      'trade_date', 'is_triple_red', 'amount', 'close_price', 'red_cnt', 'volume',
-      'rps_5d', 'rps_10d', 'rps_15d', 'rps_20d', 'rps_50d',
-      'rank_5d', 'rank_10d', 'rank_15d', 'rank_20d', 'rank_50d',
-    ])
     const orderBy = (sortField && sortOrder && SECTOR_RPS_SORTABLE.has(sortField))
       ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.sector_code ASC`
       : 'ORDER BY t.trade_date DESC, t.rps_50d DESC, t.sector_code ASC'
@@ -1604,7 +1670,7 @@ export async function handleYxfzStocks(req) {
     const params = []
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     if (sourceName) { conditions.push('t.source_name = ?'); params.push(sourceName) }
     if (recentDays > 0) {
       conditions.push(`t.trade_date >= (SELECT trade_date FROM (SELECT DISTINCT trade_date FROM \`${YXFZ_TABLE}\` ORDER BY trade_date DESC LIMIT ${recentDays - 1}, 1) AS x)`)
@@ -1698,7 +1764,7 @@ export async function handleYxfzNpgStocks(req) {
     if (isFirstWithinYear === '0' || isFirstWithinYear === '1') {
       conditions.push('t.is_first_within_year = ?'); params.push(Number(isFirstWithinYear))
     }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
 
@@ -1764,6 +1830,8 @@ export async function handlePocketPivotStocks(req) {
     const date = url.searchParams.get('date') || ''
     const year = url.searchParams.get('year') || ''
     const keyword = url.searchParams.get('keyword') || ''
+    const sortField = url.searchParams.get('sortField') || ''
+    const sortOrder = url.searchParams.get('sortOrder') === 'ascend' ? 'ASC' : url.searchParams.get('sortOrder') === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -1771,8 +1839,7 @@ export async function handlePocketPivotStocks(req) {
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (year) { conditions.push('YEAR(t.trade_date) = ?'); params.push(year) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -1781,8 +1848,9 @@ export async function handlePocketPivotStocks(req) {
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
 
-
-
+    const orderBy = (sortField && sortOrder && POCKET_PIVOT_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.trade_date DESC, t.stock_code ASC`
+      : `ORDER BY t.trade_date DESC, t.stock_code ASC`
 
     const [countRows] = await queryWithRetry(
       `SELECT COUNT(*) as total FROM \`${POCKET_PIVOT_TABLE}\` t ${where}`, params
@@ -1795,7 +1863,7 @@ export async function handlePocketPivotStocks(req) {
               t.rps_50d, t.rps_120d, t.rps_250d, t.source_type
        FROM \`${POCKET_PIVOT_TABLE}\` t
        ${where}
-       ORDER BY t.trade_date DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )
@@ -1850,7 +1918,7 @@ export async function handleOneWordBoardStocks(req) {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (boardType) { conditions.push('t.board_type = ?'); params.push(boardType) }
-    if (keyword) { conditions.push('(t.stock_code LIKE ? OR t.stock_name LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (keyword) { conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))'); params.push(`%${keyword}%`, `%${keyword}%`) }
 
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
     if (bc) { conditions.push(bc.sql); params.push(...bc.params) }
@@ -2037,8 +2105,7 @@ export async function handlePocketNpgStocks(req) {
       conditions.push('t.is_first_within_year = ?'); params.push(Number(isFirstWithinYear))
     }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
     const bc = buildBoardCondition(url.searchParams.get('boards'), 't.stock_code')
@@ -2115,8 +2182,7 @@ export async function handlePocketYxfzNpgStocks(req) {
 
     if (date) { conditions.push('t.trade_date = ?'); params.push(date) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2194,8 +2260,7 @@ export async function handleIndexTripleFirstStocks(req) {
       conditions.push(`t.\`${firstType}\` = 1`)
     }
     if (keyword) {
-      conditions.push(`(CONVERT(t.index_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.index_name LIKE ?)`)
+      conditions.push('(t.index_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.index_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2241,6 +2306,7 @@ export async function handleIndexTripleFirstStocks(req) {
 // ====== 一线红 ======
 
 const ONE_LINE_RED_TABLE = 'ads_mkt_one_line_red_d'
+const ONE_LINE_RED_SORTABLE = new Set(['pct_change', 'rps_20d', 'rps_50d', 'rps_120d', 'rps_250d'])
 
 export async function handleOneLineRedDates() {
   try {
@@ -2261,6 +2327,8 @@ export async function handleOneLineRedStocks(req) {
     const date = url.searchParams.get('date') || ''
     const keyword = url.searchParams.get('keyword') || ''
     const minPct = parseFloat(url.searchParams.get('minPct'))
+    const sortField = url.searchParams.get('sortField') || ''
+    const sortOrder = url.searchParams.get('sortOrder') === 'ascend' ? 'ASC' : url.searchParams.get('sortOrder') === 'descend' ? 'DESC' : ''
 
     const conditions = []
     const params = []
@@ -2268,8 +2336,7 @@ export async function handleOneLineRedStocks(req) {
     if (date) { conditions.push('t.signal_date = ?'); params.push(date) }
     if (!Number.isNaN(minPct)) { conditions.push('t.pct_change >= ?'); params.push(minPct) }
     if (keyword) {
-      conditions.push(`(CONVERT(t.stock_code USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?
-        OR t.stock_name LIKE ?)`)
+      conditions.push('(t.stock_code LIKE (? COLLATE utf8mb4_unicode_ci) OR t.stock_name LIKE (? COLLATE utf8mb4_unicode_ci))')
       params.push(`%${keyword}%`, `%${keyword}%`)
     }
 
@@ -2287,12 +2354,15 @@ export async function handleOneLineRedStocks(req) {
     const total = countRows[0].total
 
     const offset = (page - 1) * pageSize
+    const orderBy = (sortField && sortOrder && ONE_LINE_RED_SORTABLE.has(sortField))
+      ? `ORDER BY t.${sortField} ${sortOrder}, t.signal_date DESC, t.stock_code ASC`
+      : `ORDER BY t.signal_date DESC, t.stock_code ASC`
     const [data] = await queryWithRetry(
       `SELECT t.signal_date, t.stock_code, t.stock_name, t.close_price, t.high_price,
               t.pct_change, t.rps_20d, t.rps_50d, t.rps_120d, t.rps_250d, t.near_high_ratio
        FROM \`${ONE_LINE_RED_TABLE}\` t
        ${where}
-       ORDER BY t.signal_date DESC, t.stock_code ASC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, String(pageSize), String(offset)]
     )

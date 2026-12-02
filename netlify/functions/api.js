@@ -1,4 +1,4 @@
-import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNearYearHighDates, handleNearYearHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleLowerShadowDates, handleLowerShadowStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakPriceTimes, handleProfitGapBreakStocks, handleMidTermIndexData, handleMidTermIndexRsiData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleYxfzNpgDates, handleYxfzNpgSources, handleYxfzNpgStocks, handlePocketPivotDates, handlePocketPivotStocks, handlePocketPivotIntradayDates, handlePocketPivotIntradayStocks, handlePocketNpgDates, handlePocketNpgStocks, handlePocketYxfzNpgDates, handlePocketYxfzNpgStocks, handleIndexTripleFirstDates, handleIndexTripleFirstStocks, handleOneLineRedDates, handleOneLineRedStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleSectorRpsChart, handleSectorRpsHistory, handleSectorRpsThsDates, handleSectorRpsThsStocks, handleSectorRpsThsChart, handleSectorRpsThsHistory, handleStockRpsDates, handleStockRpsStocks, handleShunguaiDates, handleShunguaiStocks, handleTrainObserveDates, handleTrainObserveStocks, handleTrainObserveIntradayDates, handleTrainObserveIntradayStocks, handleBlueDiamondDates, handleBlueDiamondStocks } from './helpers.js'
+import { handleDates, handleSectors, handleSourceTables, handleStocks, handleNearYearHighDates, handleNearYearHighStocks, handleSentimentData, handleSentimentAfterHours, handleSectorRankDates, handleSectorRankIndustries, handleSectorRankData, handleLianbanDates, handleLianbanStocks, handleLowerShadowDates, handleLowerShadowStocks, handleProfitGapDates, handleProfitGapCounts, handleProfitGapStocks, handleProfitGapBreakDates, handleProfitGapBreakPriceTimes, handleProfitGapBreakStocks, handleMidTermIndexData, handleMidTermIndexRsiData, handleYxfzDates, handleYxfzSources, handleYxfzStocks, handleYxfzNpgDates, handleYxfzNpgSources, handleYxfzNpgStocks, handlePocketPivotDates, handlePocketPivotStocks, handlePocketPivotIntradayDates, handlePocketPivotIntradayStocks, handlePocketNpgDates, handlePocketNpgStocks, handlePocketYxfzNpgDates, handlePocketYxfzNpgStocks, handleIndexTripleFirstDates, handleIndexTripleFirstStocks, handleOneLineRedDates, handleOneLineRedStocks, handleOneWordBoardDates, handleOneWordBoardStocks, handleWeekendVoteData, handleSectorRpsDates, handleSectorRpsStocks, handleSectorRpsChart, handleSectorRpsHistory, handleSectorRpsThsDates, handleSectorRpsThsStocks, handleSectorRpsThsChart, handleSectorRpsThsHistory, handleStockRpsDates, handleStockRpsStocks, handleShunguaiDates, handleShunguaiStocks, handleTrainObserveDates, handleTrainObserveStocks, handleTrainObserveIntradayDates, handleTrainObserveIntradayStocks, handleBlueDiamondDates, handleBlueDiamondStocks, handleNorthFundDates, handleNorthFundStocks } from './helpers.js'
 
 const TABLES = {
   qita: 'aads_其他模式',
@@ -7,7 +7,7 @@ const TABLES = {
 export default async (req) => {
   const url = new URL(req.url)
   const parts = url.pathname.split('/').filter(Boolean)
-  const tableKey = parts.find(p => TABLES[p] || p === 'near-year-high' || p === 'sentiment' || p === 'sector-rank' || p === 'lianban' || p === 'lower-shadow' || p === 'profit-gap' || p === 'profit-gap-break' || p === 'midterm-index' || p === 'yxfz' || p === 'yxfz-npg' || p === 'pocket-pivot' || p === 'pocket-pivot-intraday' || p === 'pocket-npg' || p === 'pocket-yxfz-npg' || p === 'index-triple-first' || p === 'one-line-red' || p === 'one-word-board' || p === 'weekend-vote' || p === 'sector-rps' || p === 'sector-rps-ths' || p === 'stock-rps' || p === 'shunguai' || p === 'train-observe' || p === 'train-observe-intraday' || p === 'blue-diamond')
+  const tableKey = parts.find(p => TABLES[p] || p === 'near-year-high' || p === 'sentiment' || p === 'sector-rank' || p === 'lianban' || p === 'lower-shadow' || p === 'profit-gap' || p === 'profit-gap-break' || p === 'midterm-index' || p === 'yxfz' || p === 'yxfz-npg' || p === 'pocket-pivot' || p === 'pocket-pivot-intraday' || p === 'pocket-npg' || p === 'pocket-yxfz-npg' || p === 'index-triple-first' || p === 'one-line-red' || p === 'one-word-board' || p === 'weekend-vote' || p === 'sector-rps' || p === 'sector-rps-ths' || p === 'stock-rps' || p === 'shunguai' || p === 'train-observe' || p === 'train-observe-intraday' || p === 'blue-diamond' || p === 'north-fund')
   const action = parts[parts.length - 1]
 
   if (tableKey === 'lower-shadow') {
@@ -239,6 +239,16 @@ export default async (req) => {
     try {
       if (action === 'dates') return await handleBlueDiamondDates()
       if (action === 'stocks') return await handleBlueDiamondStocks(req)
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+    }
+  }
+
+  if (tableKey === 'north-fund') {
+    try {
+      if (action === 'dates') return await handleNorthFundDates()
+      if (action === 'stocks') return await handleNorthFundStocks(req)
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400 })
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message }), { status: 500 })

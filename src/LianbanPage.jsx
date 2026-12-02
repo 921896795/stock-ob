@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Table, Select, Input, Tag, message } from 'antd'
 import { BoardSelect, DateSelect } from './BoardFilter'
 
@@ -22,7 +22,6 @@ export default function LianbanPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [boardType, setBoardType] = useState(undefined)
   const [isYizi, setIsYizi] = useState(undefined)
@@ -38,12 +37,19 @@ export default function LianbanPage() {
     }
   })
 
+  // 预建 id -> 行号映射，避免 onCell 中每次线性查找
+  const rowIndexById = useMemo(() => {
+    const m = new Map()
+    data.forEach((r, i) => m.set(r.id, i))
+    return m
+  }, [data])
+
   const columns = [
     {
       title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 120, sorter: true,
       onCell: (record) => {
         // 合并相同日期的单元格
-        const idx = data.findIndex(r => r.id === record.id)
+        const idx = rowIndexById.get(record.id)
         if (idx === 0 || data[idx - 1].trade_date !== record.trade_date) {
           let rowSpan = 1
           for (let i = idx + 1; i < data.length; i++) {
@@ -84,13 +90,6 @@ export default function LianbanPage() {
       render: (v) => v === 1 ? <Tag color="gold">是</Tag> : <Tag>否</Tag>,
     },
   ]
-
-  useEffect(() => {
-    fetch('/api/lianban/dates')
-      .then(r => r.json())
-      .then(setDates)
-      .catch(() => {})
-  }, [])
 
   const fetchData = useCallback(async (p = 1) => {
     setLoading(true)

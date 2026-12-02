@@ -13,18 +13,10 @@ export default function LowerShadowPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [dates, setDates] = useState([])
   const [date, setDate] = useState(undefined)
   const [boardType, setBoardType] = useState(undefined)
   const [keyword, setKeyword] = useState('')
   const [boards, setBoards] = useState([])
-
-  useEffect(() => {
-    fetch('/api/lower-shadow/dates')
-      .then(r => r.json())
-      .then(setDates)
-      .catch(() => {})
-  }, [])
 
   const fetchData = useCallback(async (p = 1) => {
     setLoading(true)
@@ -57,7 +49,7 @@ export default function LowerShadowPage() {
 
   const columns = [
     {
-      title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 120, sorter: true,
+      title: '交易日', dataIndex: 'trade_date', key: 'trade_date', width: 120,
       onCell: (record) => {
         const idx = data.findIndex(r => r.id === record.id)
         if (idx === 0 || data[idx - 1].trade_date !== record.trade_date) {
@@ -71,27 +63,22 @@ export default function LowerShadowPage() {
         return { rowSpan: 0 }
       },
     },
-    { title: '股票代码', dataIndex: 'stock_code', key: 'stock_code', width: 120, sorter: true },
+    { title: '股票代码', dataIndex: 'stock_code', key: 'stock_code', width: 120 },
     { title: '股票名称', dataIndex: 'stock_name', key: 'stock_name', width: 120 },
+    { title: '交易所', dataIndex: 'exchange', key: 'exchange', width: 90 },
     {
       title: '板块类型', dataIndex: 'board_type', key: 'board_type', width: 120,
       render: (v) => <Tag color="blue">{v || '-'}</Tag>,
     },
-    { title: '昨收', dataIndex: 'prev_close', key: 'prev_close', width: 100, sorter: true },
-    { title: '开盘价', dataIndex: 'open_price', key: 'open_price', width: 100, sorter: true },
-    { title: '最高价', dataIndex: 'high_price', key: 'high_price', width: 100, sorter: true },
-    { title: '最低价', dataIndex: 'low_price', key: 'low_price', width: 100, sorter: true },
-    { title: '收盘价', dataIndex: 'close_price', key: 'close_price', width: 100, sorter: true },
-    { title: '下影线', dataIndex: 'lower_shadow', key: 'lower_shadow', width: 100, sorter: true },
-    { title: 'MA5', dataIndex: 'ma5', key: 'ma5', width: 100, sorter: true },
-    { title: 'MA10', dataIndex: 'ma10', key: 'ma10', width: 100, sorter: true },
-    { title: '交叉价', dataIndex: 'cross_price', key: 'cross_price', width: 100, sorter: true },
-    { title: '跌破MA5(%)', dataIndex: 'break_ma5_pct', key: 'break_ma5_pct', width: 120, sorter: true },
-    { title: '跌破MA10(%)', dataIndex: 'break_ma10_pct', key: 'break_ma10_pct', width: 120, sorter: true },
-    { title: '涨跌幅(%)', dataIndex: 'change_pct', key: 'change_pct', width: 110, sorter: true },
-    { title: '涨停次数', dataIndex: 'zt_cnt', key: 'zt_cnt', width: 100, sorter: true },
+    { title: 'RPS50', dataIndex: 'rps_50d', key: 'rps_50d', width: 100 },
+    { title: 'RPS120', dataIndex: 'rps_120d', key: 'rps_120d', width: 100 },
+    { title: 'RPS250', dataIndex: 'rps_250d', key: 'rps_250d', width: 100 },
     { title: '申万行业', dataIndex: 'industry_sw', key: 'industry_sw', width: 200, ellipsis: true },
     { title: '概念板块', dataIndex: 'concept_sectors', key: 'concept_sectors', width: 300, ellipsis: true },
+    { title: '来源类型', dataIndex: 'source_type', key: 'source_type', width: 110 },
+    { title: '来源名称', dataIndex: 'source_name', key: 'source_name', width: 130 },
+    { title: '所用池报告期', dataIndex: 'pool_report_quarter', key: 'pool_report_quarter', width: 130 },
+    { title: '更新时间', dataIndex: 'updated_at', key: 'updated_at', width: 170 },
   ]
 
   return (
@@ -124,16 +111,14 @@ export default function LowerShadowPage() {
             showSizeChanger: false,
             onChange: (p) => fetchData(p),
           }}
-          scroll={{ x: 2400 }} size="middle"
+          scroll={{ x: 1950 }} size="middle"
         />
       </div>
 
       <div className="rule-box">
         <div className="rule-title">模型规则：</div>
         <ol>
-          <li><code>条件 1</code>：下影线同时穿过 MA5 和 MA10</li>
-          <li><code>条件 2</code>：下影线贯穿 MA5/MA10 交点</li>
-          <li><code>条件 3</code>：近 20 个交易日出现过涨停</li>
+          <li>下影线交叉 MA 模型结果池，含 RPS50 / RPS120 / RPS250 与来源</li>
         </ol>
         <div className="rule-title">运行时间：</div>
         <ol>
